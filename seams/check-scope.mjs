@@ -1,6 +1,7 @@
 #!/usr/bin/env node
 // seams/check-scope.mjs — 역할·티켓 경계 검사 (spec-bootcamp-long chapters/roles-tickets.md §2)
-// spec-bootcamp-web scripts/check-scope.mjs 와 같은 파일이다(본문 무변경 — 머리 주석만 다름). 한쪽을 고치면 다른 쪽도 고친다(chapters/sibling-sync.md).
+// spec-bootcamp-web scripts/check-scope.mjs 와 같은 파일이다. 다른 곳은 티켓을 찾는 폴더 하나 — 설계 문서는 이 레포가 아니라 옆의 Document 레포에 있다.
+// 찾는 차례: 환경 변수 DOCS_TASKS(CI가 준다) → ../Document/docs/tasks(같은 부모 폴더에 나란히 받은 문서 레포)
 //
 //   node seams/check-scope.mjs G04a-T-001 [base]            PR 전: 이 브랜치가 티켓의 "수정 허용" 밖을 건드렸나
 //   node seams/check-scope.mjs G04a-T-001,G04a-T-002       커밋이 티켓 둘에 걸치면 쉼표로 (허용 범위 합집합)
@@ -17,9 +18,9 @@ const fail = [];
 
 // ── 티켓 읽기: docs/tasks/G00-Task/G00-T-###-*.md(하위 폴더까지 찾는다)(태스크 번호는 스토리마다 001부터 — ID는 G00-T-###) 의 [제약] 안 "- 수정 허용:" · "- 승인된 남의 파일:" 줄(이어지는 들여쓴 줄 포함)
 function ticket(id) {
-  const dir = "docs/tasks";
+  const dir = process.env.DOCS_TASKS ?? "../Document/docs/tasks";
   const f = existsSync(dir) && readdirSync(dir, { recursive: true }).map((n) => n.replace(/\\/g, "/")).find((n) => n.split("/").pop().match(/^(G\d+[a-z]?-T-\d+)(?=-|\.md$)/)?.[1] === id);
-  if (!f) { console.error(`티켓 파일 없음: docs/tasks/**/${id}-*.md`); process.exit(2); }
+  if (!f) { console.error(`티켓 파일 없음: ${dir}/**/${id}-*.md — 문서 레포를 이 레포 옆(../Document)에 받았는지 본다`); process.exit(2); }
   const lines = readFileSync(`${dir}/${f}`, "utf8").split("\n");
   const owner = (lines.find((l) => /\*\*담당:\*\*/.test(l)) ?? "").match(/\*\*담당:\*\*\s*([^·*\n]+)/)?.[1]?.trim() ?? "?";
   const allow = [];
