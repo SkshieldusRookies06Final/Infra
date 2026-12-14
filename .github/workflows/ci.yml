@@ -1,0 +1,40 @@
+# PR과 main · develop에 들어온 커밋에서 빌드 · 단위 시험 · 수정 범위를 본다.
+# 자동 배포는 여기 없다(G-11).
+name: ci
+on:
+  pull_request:
+  push:
+    branches: [main, develop]
+
+jobs:
+  compose:
+    name: 컴포즈 파일
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: docker compose config
+        run: |
+          cp .env.example .env
+          touch .env.secrets
+          docker compose -f infra/docker-compose.yml --env-file .env --profile test config -q
+
+  scope:
+    # 태스크 브랜치(파트-G00-T-000-이름)의 PR이면 태스크 파일의 "수정 허용" 밖을 고쳤는지 본다.
+    name: 수정 범위
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: check-scope
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          id=$(printf '%s' "$HEAD_REF" | grep -oE 'G[0-9]+[a-z]?-T-[0-9]+' | head -1 || true)
+          if [ -z "$id" ]; then echo "태스크 브랜치가 아니라 건너뛴다: $HEAD_REF"; exit 0; fi
+          node seams/check-scope.mjs "$id" "origin/$BASE_REF"
