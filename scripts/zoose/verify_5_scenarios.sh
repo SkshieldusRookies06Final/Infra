@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-TARGET_URL=$(terraform -chdir=/mnt/c/Users/user/Desktop/최-프/인프라/제로로그/Login-Local/Z-Login/Zoose/terraform-target output -raw zoose_alb_url)
+SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+TF_DIR="$(cd "${SCRIPT_DIR}/../../terraform/zoose-target" && pwd)"
+TARGET_URL="${1:-$(terraform -chdir="$TF_DIR" output -raw zoose_alb_url)}"
+
 echo "=== 관제 대상 URL: $TARGET_URL ==="
 
 echo "[1/5] 정상 트래픽 (Normal REST API / 정적 페이지 조회)"
