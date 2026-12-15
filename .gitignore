@@ -20,3 +20,5 @@ kubeconfig*
 .env.*
 !.env.example
 *kubeconfig*
+backups/
+gotestwaf-reports/
