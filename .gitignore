@@ -17,3 +17,6 @@ kubeconfig*
 .DS_Store
 *.log
 .env.secrets
+.env.*
+!.env.example
+*kubeconfig*

@@ -1,0 +1,97 @@
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: redmine-files-pvc
+  namespace: redmine
+spec:
+  accessModes: ["ReadWriteOnce"]
+  storageClassName: gp3
+  resources:
+    requests:
+      storage: 20Gi
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redmine
+  namespace: redmine
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      app: redmine
+  template:
+    metadata:
+      labels:
+        app: redmine
+    spec:
+      securityContext:
+        fsGroup: 999
+      containers:
+        - name: redmine
+          image: redmine:7.0.4-alpine3.25
+          ports:
+            - containerPort: 3000
+          env:
+            - name: TZ
+              value: "Asia/Seoul"
+            - name: REDMINE_DB_POSTGRES
+              value: "postgres"
+            - name: REDMINE_DB_DATABASE
+              valueFrom:
+                secretKeyRef:
+                  name: redmine-secrets
+                  key: POSTGRES_DB
+            - name: REDMINE_DB_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: redmine-secrets
+                  key: POSTGRES_USER
+            - name: REDMINE_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: redmine-secrets
+                  key: POSTGRES_PASSWORD
+            - name: REDMINE_SECRET_KEY_BASE
+              valueFrom:
+                secretKeyRef:
+                  name: redmine-secrets
+                  key: REDMINE_SECRET_KEY_BASE
+          readinessProbe:
+            httpGet:
+              path: /login
+              port: 3000
+            initialDelaySeconds: 30
+            periodSeconds: 15
+            timeoutSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /login
+              port: 3000
+            initialDelaySeconds: 60
+            periodSeconds: 30
+            timeoutSeconds: 5
+          volumeMounts:
+            - name: redmine-files
+              mountPath: /usr/src/redmine/files
+      volumes:
+        - name: redmine-files
+          persistentVolumeClaim:
+            claimName: redmine-files-pvc
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redmine-svc
+  namespace: redmine
+spec:
+  type: NodePort
+  selector:
+    app: redmine
+  ports:
+    - name: http
+      port: 80
+      targetPort: 3000
+      nodePort: 30080

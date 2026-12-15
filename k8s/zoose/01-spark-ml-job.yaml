@@ -1,0 +1,60 @@
+﻿apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: zoose-spark-ml
+  namespace: zerolog
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: zoose-spark-ml
+  template:
+    metadata:
+      labels:
+        app: zoose-spark-ml
+    spec:
+      containers:
+        - name: spark-ml
+          image: docker.io/apache/spark:3.5.1
+          command: ["/bin/bash", "-c"]
+          args:
+            - |
+              export HOME=/tmp
+              export PATH="/tmp/.local/bin:$PATH"
+              pip install --no-cache-dir --user pyyaml requests kafka-python xgboost numpy scikit-learn
+              python3 /opt/spark-ml/jobs/cef_rule_and_xgboost.py
+              exec tail -f /dev/null
+          env:
+            - name: SPARK_SSL_ENABLED
+              value: "no"
+            - name: CORE_KAFKA_BOOTSTRAP
+              value: "nifi-kafka.zerolog.svc.cluster.local:9092"
+            - name: NORMALIZED_INPUT_TOPIC
+              value: "logs.normalized"
+            - name: ALERT_OUTPUT_TOPIC
+              value: "alerts.new"
+            - name: RULES_PATH
+              value: "/opt/spark-ml/rules/detection_rules.yml"
+            - name: CONTRACT_PATH
+              value: "/opt/spark-ml/schema/cef_spark_contract.json"
+            - name: CORE_CONTROL_PLANE_URL
+              value: "http://zerolog-control-plane.zerolog.svc.cluster.local:8080"
+          resources:
+            requests:
+              memory: "512Mi"
+            limits:
+              memory: "2Gi"
+          volumeMounts:
+            - name: spark-ml-assets
+              mountPath: /opt/spark-ml/jobs/cef_rule_and_xgboost.py
+              subPath: cef_rule_and_xgboost.py
+            - name: spark-ml-assets
+              mountPath: /opt/spark-ml/rules/detection_rules.yml
+              subPath: detection_rules.yml
+            - name: spark-ml-assets
+              mountPath: /opt/spark-ml/schema/cef_spark_contract.json
+              subPath: cef_spark_contract.json
+      volumes:
+        - name: spark-ml-assets
+          configMap:
+            name: spark-ml-assets

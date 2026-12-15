@@ -1,0 +1,3 @@
+admin_cidr                 = "YOUR_PUBLIC_IP/32"
+aws_k3s_soc_collector_host = "YOUR_AWS_K3S_SOC_PUBLIC_IP"
+aws_k3s_soc_collector_port = 8889
