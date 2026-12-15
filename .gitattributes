@@ -1,9 +1,40 @@
-# 줄바꿈은 LF로 올린다. Windows에서 받은 .sh가 CRLF면 컨테이너 안에서 돌지 않는다.
+# 기본 텍스트 파일 자동 감지 및 LF 정규화
 * text=auto eol=lf
+
+# 인프라 코드 및 설정 파일 (Linux/K3s/AWS 호환을 위해 LF 강제)
+*.tf text eol=lf
+*.tfvars text eol=lf
+*.tfvars.example text eol=lf
+*.hcl text eol=lf
+*.yaml text eol=lf
+*.yml text eol=lf
+*.json text eol=lf
+
+# 실행 스크립트 및 검증 코드 (CRLF 유입 시 Linux 실행 오류 방지)
 *.sh text eol=lf
+*.py text eol=lf
+*.js text eol=lf
+*.mjs text eol=lf
+
+# 문서 및 Git 설정 파일
+*.md text eol=lf
+*.txt text eol=lf
+*.example text eol=lf
+.gitignore text eol=lf
+.gitattributes text eol=lf
+
+# Windows 전용 배치/파워셸 스크립트 (필요 시에만 CRLF 유지)
 *.bat text eol=crlf
 *.cmd text eol=crlf
-*.jar binary
+*.ps1 text eol=crlf
+
+# 바이너리 파일 (줄바꿈 변환 제외)
+*.pdf binary
 *.png binary
 *.jpg binary
+*.jpeg binary
+*.gif binary
 *.ico binary
+*.zip binary
+*.gz binary
+*.tgz binary
