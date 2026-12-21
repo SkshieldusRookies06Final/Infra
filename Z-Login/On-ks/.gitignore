@@ -1,3 +1,0 @@
-.env
-.env.secrets
-aws-k3s-soc/k8s/zz-ssot-env.generated.yaml
