@@ -17,14 +17,9 @@ variable "admin_cidr" {
   default = "106.240.75.211/32"
 }
 
-variable "aws_k3s_soc_collector_host" {
+variable "key_name" {
   type    = string
-  default = "3.36.126.79"
-}
-
-variable "aws_k3s_soc_collector_port" {
-  type    = number
-  default = 8889
+  default = "zerolog-soc-key"
 }
 
 data "aws_vpc" "default" {
@@ -47,16 +42,45 @@ data "aws_ami" "ubuntu_2204" {
   }
 }
 
+resource "aws_eip" "zoose_target_eip" {
+  domain = "vpc"
+  tags = {
+    Name = "zoose-target-eip"
+  }
+}
+
+resource "aws_iam_role" "zoose_ssm_role" {
+  name = "zoose-target-ssm-role"
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "ec2.amazonaws.com" }
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy_attachment" "zoose_ssm_core" {
+  role       = aws_iam_role.zoose_ssm_role.name
+  policy_arn = "arn:aws:iam::aws:policy/AmazonSSMManagedInstanceCore"
+}
+
+resource "aws_iam_instance_profile" "zoose_ssm_profile" {
+  name = "zoose-target-ssm-profile"
+  role = aws_iam_role.zoose_ssm_role.name
+}
+
 resource "aws_security_group" "zoose_alb_sg" {
   name        = "zoose-target-alb-sg"
-  description = "Allow HTTP to Zoose Target ALB"
+  description = "Allow HTTP from admin and Zoose Target EIP"
   vpc_id      = data.aws_vpc.default.id
 
   ingress {
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
-    cidr_blocks = [var.admin_cidr]
+    cidr_blocks = [var.admin_cidr, "${aws_eip.zoose_target_eip.public_ip}/32"]
   }
 
   egress {
@@ -69,12 +93,12 @@ resource "aws_security_group" "zoose_alb_sg" {
 
 resource "aws_security_group" "zoose_ec2_sg" {
   name        = "zoose-target-ec2-sg"
-  description = "Allow traffic only from Zoose Target ALB"
+  description = "Allow Juice Shop 3000 from ALB and SSH from admin"
   vpc_id      = data.aws_vpc.default.id
 
   ingress {
-    from_port       = 8080
-    to_port         = 8080
+    from_port       = 3000
+    to_port         = 3000
     protocol        = "tcp"
     security_groups = [aws_security_group.zoose_alb_sg.id]
   }
@@ -100,6 +124,8 @@ resource "aws_instance" "zoose_target" {
   subnet_id                   = data.aws_subnets.default.ids[0]
   vpc_security_group_ids      = [aws_security_group.zoose_ec2_sg.id]
   associate_public_ip_address = true
+  key_name                    = var.key_name
+  iam_instance_profile        = aws_iam_instance_profile.zoose_ssm_profile.name
   user_data_replace_on_change = true
 
   instance_market_options {
@@ -121,7 +147,6 @@ resource "aws_instance" "zoose_target" {
 #!/bin/bash
 set -euxo pipefail
 
-# t3.small(2GB RAM) OOM 방지를 위한 2GB Swap 구성
 fallocate -l 2G /swapfile
 chmod 600 /swapfile
 mkswap /swapfile
@@ -130,9 +155,9 @@ swapon /swapfile
 apt-get update -y
 apt-get install -y docker.io docker-compose-v2 curl jq
 systemctl enable --now docker
+usermod -aG docker ubuntu
 
-mkdir -p /opt/zoose-target/modsec-logs /opt/zoose-target/fluent-bit
-chmod 777 /opt/zoose-target/modsec-logs
+mkdir -p /opt/zoose-target
 
 cat << 'COMPOSE' > /opt/zoose-target/docker-compose.yml
 services:
@@ -140,89 +165,9 @@ services:
     image: bkimminich/juice-shop:latest
     container_name: zoose-juice-shop
     restart: unless-stopped
-    expose:
-      - "3000"
-
-  modsecurity:
-    image: owasp/modsecurity-crs:nginx-alpine
-    container_name: zoose-modsecurity
-    restart: unless-stopped
-    depends_on:
-      - juice-shop
     ports:
-      - "8080:8080"
-    environment:
-      - PORT=8080
-      - BACKEND=http://juice-shop:3000
-      - PARANOIA=1
-      - ANOMALY_INBOUND=5
-      - ANOMALY_OUTBOUND=4
-      - MODSEC_RULE_ENGINE=On
-      - MODSEC_AUDIT_ENGINE=RelevantOnly
-      - MODSEC_AUDIT_LOG_FORMAT=JSON
-      - MODSEC_AUDIT_LOG=/var/log/modsecurity/audit.log
-      - ACCESSLOG=/var/log/modsecurity/access.log
-    volumes:
-      - /opt/zoose-target/modsec-logs:/var/log/modsecurity
-
-  fluent-bit:
-    image: fluent/fluent-bit:3.2
-    container_name: zoose-fluent-bit
-    restart: unless-stopped
-    depends_on:
-      - modsecurity
-    volumes:
-      - /opt/zoose-target/modsec-logs:/var/log/modsecurity:ro
-      - /opt/zoose-target/fluent-bit/fluent-bit.conf:/fluent-bit/etc/fluent-bit.conf:ro
-      - /opt/zoose-target/fluent-bit/parsers.conf:/fluent-bit/etc/parsers.conf:ro
+      - "3000:3000"
 COMPOSE
-
-cat << 'PARSERS' > /opt/zoose-target/fluent-bit/parsers.conf
-[PARSER]
-    Name        json_modsec
-    Format      json
-    Time_Keep   On
-PARSERS
-
-cat << 'FBCONF' > /opt/zoose-target/fluent-bit/fluent-bit.conf
-[SERVICE]
-    Flush         2
-    Daemon        Off
-    Log_Level     info
-    Parsers_File  /fluent-bit/etc/parsers.conf
-
-[INPUT]
-    Name              tail
-    Tag               modsec.audit
-    Path              /var/log/modsecurity/audit.log
-    Parser            json_modsec
-    DB                /var/log/modsecurity/flb_audit.db
-    Mem_Buf_Limit     10MB
-    Skip_Long_Lines   On
-
-[INPUT]
-    Name              tail
-    Tag               modsec.access
-    Path              /var/log/modsecurity/access.log
-    DB                /var/log/modsecurity/flb_access.db
-    Mem_Buf_Limit     10MB
-
-[FILTER]
-    Name              modify
-    Match             modsec.*
-    Add               log_source modsecurity-waf
-    Add               target_host zoose-t3-small
-
-[OUTPUT]
-    Name              http
-    Match             modsec.*
-    Host              ${var.aws_k3s_soc_collector_host}
-    Port              ${var.aws_k3s_soc_collector_port}
-    URI               /contentListener
-    Format            json_lines
-    Compress          gzip
-    Header            X-Log-Source fluent-modsec-gzip
-FBCONF
 
 cd /opt/zoose-target
 docker compose up -d
@@ -231,6 +176,11 @@ USERDATA
   tags = {
     Name = "zoose-target-t3-small"
   }
+}
+
+resource "aws_eip_association" "zoose_target_eip_assoc" {
+  instance_id   = aws_instance.zoose_target.id
+  allocation_id = aws_eip.zoose_target_eip.id
 }
 
 resource "aws_lb" "zoose_alb" {
@@ -243,13 +193,13 @@ resource "aws_lb" "zoose_alb" {
 
 resource "aws_lb_target_group" "zoose_tg" {
   name     = "zoose-target-tg"
-  port     = 8080
+  port     = 3000
   protocol = "HTTP"
   vpc_id   = data.aws_vpc.default.id
 
   health_check {
     path                = "/"
-    port                = "8080"
+    port                = "3000"
     healthy_threshold   = 2
     unhealthy_threshold = 3
     interval            = 15
@@ -259,7 +209,7 @@ resource "aws_lb_target_group" "zoose_tg" {
 resource "aws_lb_target_group_attachment" "zoose_tg_attach" {
   target_group_arn = aws_lb_target_group.zoose_tg.arn
   target_id        = aws_instance.zoose_target.id
-  port             = 8080
+  port             = 3000
 }
 
 resource "aws_lb_listener" "zoose_http" {
@@ -278,12 +228,37 @@ resource "aws_cloudwatch_log_group" "zoose_waf_logs" {
   retention_in_days = 7
 }
 
+resource "aws_wafv2_ip_set" "soc_blocklist" {
+  name               = "soc-blocklist"
+  scope              = "REGIONAL"
+  ip_address_version = "IPV4"
+  addresses          = []
+}
+
 resource "aws_wafv2_web_acl" "zoose_waf" {
   name  = "Login-acl"
   scope = "REGIONAL"
 
   default_action {
     allow {}
+  }
+
+  rule {
+    name     = "SocBlocklistRule"
+    priority = 0
+    action {
+      block {}
+    }
+    statement {
+      ip_set_reference_statement {
+        arn = aws_wafv2_ip_set.soc_blocklist.arn
+      }
+    }
+    visibility_config {
+      cloudwatch_metrics_enabled = true
+      metric_name                = "SocBlocklistMetric"
+      sampled_requests_enabled   = true
+    }
   }
 
   rule {
@@ -365,5 +340,13 @@ output "zoose_alb_url" {
 }
 
 output "zoose_ec2_public_ip" {
-  value = aws_instance.zoose_target.public_ip
+  value = aws_eip.zoose_target_eip.public_ip
+}
+
+output "zoose_waf_log_group_name" {
+  value = aws_cloudwatch_log_group.zoose_waf_logs.name
+}
+
+output "zoose_blocklist_ip_set_name" {
+  value = aws_wafv2_ip_set.soc_blocklist.name
 }
