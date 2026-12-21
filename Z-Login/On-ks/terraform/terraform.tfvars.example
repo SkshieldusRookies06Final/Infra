@@ -1,0 +1,9 @@
+aws_region    = "ap-northeast-2"
+project_name  = "zerolog-soc"
+admin_cidr    = "0.0.0.0/32"
+key_pair_name = "zerolog-soc-key"
+k3s_token     = "change_me_k3s_cluster_secret"
+extra_tags = {
+  Env  = "dev"
+  Team = "SecuritySOC"
+}
