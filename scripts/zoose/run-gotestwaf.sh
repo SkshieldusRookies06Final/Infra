@@ -9,8 +9,8 @@ docker run --rm \
   -v "$(cd "$REPORT_DIR" && pwd):/app/reports" \
   wallarm/gotestwaf:latest \
   --url="${TARGET_URL}" \
-  --workers=4 \
-  --sendDelay=200 \
+  --workers=1 \
+  --sendDelay=550 \
   --blockStatusCodes=403 \
   --noEmailReport \
   --includePayloads=true \

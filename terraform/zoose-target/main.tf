@@ -244,7 +244,7 @@ resource "aws_wafv2_web_acl" "zoose_waf" {
   }
 
   rule {
-    name     = "SocBlocklistRule"
+    name     = "soc-blocklist-rule"
     priority = 0
     action {
       block {}
@@ -300,20 +300,20 @@ resource "aws_wafv2_web_acl" "zoose_waf" {
   }
 
   rule {
-    name     = "AWSManagedRulesLinuxRuleSet"
+    name     = "AWSManagedRulesKnownBadInputsRuleSet"
     priority = 3
     override_action {
       count {}
     }
     statement {
       managed_rule_group_statement {
-        name        = "AWSManagedRulesLinuxRuleSet"
+        name        = "AWSManagedRulesKnownBadInputsRuleSet"
         vendor_name = "AWS"
       }
     }
     visibility_config {
       cloudwatch_metrics_enabled = true
-      metric_name                = "LinuxRuleSetMetric"
+      metric_name                = "KnownBadInputsRuleSetMetric"
       sampled_requests_enabled   = true
     }
   }
