@@ -1,0 +1,8 @@
+alerting:
+  output_kafka_topic: "alerts.new"
+  control_plane_webhook: "/api/v1/alerts"
+  dedup_ttl_seconds: 300
+  severity_routing:
+    high_gte: 8
+    medium_gte: 5
+    low_lt: 5

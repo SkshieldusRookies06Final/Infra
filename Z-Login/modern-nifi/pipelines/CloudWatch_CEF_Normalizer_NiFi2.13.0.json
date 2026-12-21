@@ -1,0 +1,1759 @@
+{
+  "flowContents": {
+    "identifier": "21fa299e-474f-4453-bb67-d347d439bf16",
+    "instanceIdentifier": "21fa299e-474f-4453-bb67-d347d439bf16",
+    "name": "CloudWatch-CEF-Normalizer-PG",
+    "comments": "G-01: ConsumeKafka(logs.raw.trail/waf/juice) + ListenHTTP -> CEF Normalize -> PublishKafka(logs.normalized) -> ES + Pre/Post DLQ",
+    "position": {
+      "x": 360.0,
+      "y": 200.0
+    },
+    "processGroups": [],
+    "remoteProcessGroups": [],
+    "processors": [
+      {
+        "identifier": "89f1e30f-ea13-4a41-b7cb-c430c18fca9b",
+        "instanceIdentifier": "89f1e30f-ea13-4a41-b7cb-c430c18fca9b",
+        "name": "1. ListenHTTP (Legacy Coexistence)",
+        "type": "org.apache.nifi.processors.standard.ListenHTTP",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 100.0,
+          "y": 100.0
+        },
+        "properties": {
+          "Listening Port": "8889",
+          "Base Path": "contentListener"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "7700fef1-8ca4-470f-b85d-a6cd12ab8595",
+        "instanceIdentifier": "7700fef1-8ca4-470f-b85d-a6cd12ab8595",
+        "name": "2. SplitText (NDJSON Line Split)",
+        "type": "org.apache.nifi.processors.standard.SplitText",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 100.0,
+          "y": 300.0
+        },
+        "properties": {
+          "Line Split Count": "1",
+          "Remove Trailing Newlines": "true"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "original"
+        ],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "84afeee7-5810-42fa-9aa0-71c5c10f1600",
+        "instanceIdentifier": "84afeee7-5810-42fa-9aa0-71c5c10f1600",
+        "name": "3. Extract log_type",
+        "type": "org.apache.nifi.processors.standard.EvaluateJsonPath",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 100.0,
+          "y": 500.0
+        },
+        "properties": {
+          "Destination": "flowfile-attribute",
+          "Return Type": "auto-detect",
+          "log_type": "$.log_type"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "7c4f563f-0d10-515c-8754-8bb333692d07",
+        "instanceIdentifier": "7c4f563f-0d10-515c-8754-8bb333692d07",
+        "name": "1B. ConsumeKafka (Raw Topics)",
+        "type": "org.apache.nifi.kafka.processors.ConsumeKafka",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-kafka-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 520.0,
+          "y": 100.0
+        },
+        "properties": {
+          "Kafka Connection Service": "9a1f2b3c-4d5e-6f70-8192-a3b4c5d6e7f8",
+          "Group ID": "zerolog-nifi-normalizer",
+          "Topic Format": "names",
+          "Topics": "logs.raw.trail,logs.raw.waf,logs.raw.juice",
+          "auto.offset.reset": "earliest",
+          "Commit Offsets": "true",
+          "Processing Strategy": "FLOW_FILE"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "b8afff8a-3723-5c02-88d6-9cba58b1e811",
+        "instanceIdentifier": "b8afff8a-3723-5c02-88d6-9cba58b1e811",
+        "name": "2B. Map Topic to log_type",
+        "type": "org.apache.nifi.processors.attributes.UpdateAttribute",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-update-attribute-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 520.0,
+          "y": 340.0
+        },
+        "properties": {
+          "log_type": "${kafka.topic:equals('logs.raw.trail'):ifElse('cloudtrail', ${kafka.topic:equals('logs.raw.waf'):ifElse('waf', 'fluent')})}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "0fd2e96e-f2b6-43c1-bddb-643233c4b6d6",
+        "instanceIdentifier": "0fd2e96e-f2b6-43c1-bddb-643233c4b6d6",
+        "name": "4. RouteOnAttribute (waf vs cloudtrail vs fluent)",
+        "type": "org.apache.nifi.processors.standard.RouteOnAttribute",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 100.0,
+          "y": 700.0
+        },
+        "properties": {
+          "Routing Strategy": "Route to Property name",
+          "waf": "${log_type:equals('waf')}",
+          "cloudtrail": "${log_type:equals('cloudtrail')}",
+          "fluent": "${log_type:equals('fluent'):or(${log_type:equals('web')})}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "c226a97b-9aea-40bf-87f2-2379b84c1056",
+        "instanceIdentifier": "c226a97b-9aea-40bf-87f2-2379b84c1056",
+        "name": "5A-1. Extract AWS WAF Fields",
+        "type": "org.apache.nifi.processors.standard.EvaluateJsonPath",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": -320.0,
+          "y": 920.0
+        },
+        "properties": {
+          "Destination": "flowfile-attribute",
+          "Return Type": "auto-detect",
+          "raw_ts": "$.timestamp",
+          "src": "$.httpRequest.clientIp",
+          "act": "$.action",
+          "request": "$.httpRequest.uri",
+          "country": "$.httpRequest.country",
+          "ruleId": "$.terminatingRuleId"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "74283f6e-1318-4fcc-8b6a-d0c2bffd5079",
+        "instanceIdentifier": "74283f6e-1318-4fcc-8b6a-d0c2bffd5079",
+        "name": "5A-2. Normalize WAF CEF Attributes",
+        "type": "org.apache.nifi.processors.attributes.UpdateAttribute",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-update-attribute-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": -320.0,
+          "y": 1120.0
+        },
+        "properties": {
+          "rt": "${raw_ts:toNumber():format(\"yyyy-MM-dd'T'HH:mm:ss'Z'\", \"UTC\")}",
+          "status": "${act:equals('BLOCK'):ifElse('403', '200')}",
+          "sigId": "${act:equals('BLOCK'):ifElse('WAF-403', 'WAF-200')}",
+          "cefName": "${act:equals('BLOCK'):ifElse('AWS WAF Blocked Request', 'AWS WAF Allowed Request')}",
+          "severity": "${act:equals('BLOCK'):ifElse('8', '2')}",
+          "logType": "waf",
+          "tenantId": "juice-shop",
+          "proto": "HTTPS",
+          "msg": "AWS_WAF_${act}_${ruleId:replaceNull('Default_Action')}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "ac6f5bc7-afe1-463a-92b2-fd5ef8c1f5d0",
+        "instanceIdentifier": "ac6f5bc7-afe1-463a-92b2-fd5ef8c1f5d0",
+        "name": "5A-3. Format WAF CEF Payload",
+        "type": "org.apache.nifi.processors.standard.ReplaceText",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": -320.0,
+          "y": 1320.0
+        },
+        "properties": {
+          "Replacement Strategy": "Always Replace",
+          "Evaluation Mode": "Entire text",
+          "Replacement Value": "{\"@timestamp\":\"${rt}\",\"tenant_id\":\"${tenantId}\",\"log_type\":\"${logType}\",\"status\":${status},\"severity\":${severity},\"event\":{\"action\":\"${act}\"},\"source\":{\"ip\":\"${src}\"},\"url\":{\"path\":\"${request}\"},\"message\":\"${msg}\",\"cef_raw\":\"CEF:0|ZeroLog|NiFi-Normalizer|2.13.0|${sigId}|${cefName}|${severity}|rt=${rt} src=${src} act=${act} status=${status} logType=${logType} tenantId=${tenantId} proto=${proto} request=${request} msg=${msg} ruleId=${ruleId:replaceNull('NONE')} country=${country:replaceNull('ZZ')}\"}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "5925208b-6db9-4940-bc05-3a99a2ca7610",
+        "instanceIdentifier": "5925208b-6db9-4940-bc05-3a99a2ca7610",
+        "name": "5B-1. Extract CloudTrail Fields",
+        "type": "org.apache.nifi.processors.standard.EvaluateJsonPath",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 100.0,
+          "y": 920.0
+        },
+        "properties": {
+          "Destination": "flowfile-attribute",
+          "Return Type": "auto-detect",
+          "rt": "$.eventTime",
+          "src": "$.sourceIPAddress",
+          "act": "$.eventName",
+          "request": "$.eventSource",
+          "errorCode": "$.errorCode"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "101c824b-4710-4cb8-90a3-d42f6153690a",
+        "instanceIdentifier": "101c824b-4710-4cb8-90a3-d42f6153690a",
+        "name": "5B-2. Normalize CloudTrail CEF Attributes",
+        "type": "org.apache.nifi.processors.attributes.UpdateAttribute",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-update-attribute-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 100.0,
+          "y": 1120.0
+        },
+        "properties": {
+          "hasErr": "${errorCode:isEmpty():not()}",
+          "status": "${hasErr:ifElse('403', '200')}",
+          "sigId": "${hasErr:ifElse('CT-403', 'CT-200')}",
+          "cefName": "CloudTrail_${act}",
+          "severity": "${hasErr:ifElse('9', '3')}",
+          "logType": "cloudtrail",
+          "tenantId": "aws-cloudtrail",
+          "proto": "HTTPS",
+          "msg": "CloudTrail_${act}_${errorCode:replaceNull('OK')}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "2287e124-16c4-4c53-945e-fe523b8ebc36",
+        "instanceIdentifier": "2287e124-16c4-4c53-945e-fe523b8ebc36",
+        "name": "5B-3. Format CloudTrail CEF Payload",
+        "type": "org.apache.nifi.processors.standard.ReplaceText",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 100.0,
+          "y": 1320.0
+        },
+        "properties": {
+          "Replacement Strategy": "Always Replace",
+          "Evaluation Mode": "Entire text",
+          "Replacement Value": "{\"@timestamp\":\"${rt}\",\"tenant_id\":\"${tenantId}\",\"log_type\":\"${logType}\",\"status\":${status},\"severity\":${severity},\"event\":{\"action\":\"${act}\"},\"source\":{\"ip\":\"${src}\"},\"url\":{\"path\":\"${request}\"},\"message\":\"${msg}\",\"cef_raw\":\"CEF:0|ZeroLog|NiFi-Normalizer|2.13.0|${sigId}|${cefName}|${severity}|rt=${rt} src=${src} act=${act} status=${status} logType=${logType} tenantId=${tenantId} proto=${proto} request=${request} msg=${msg} errorCode=${errorCode:replaceNull('NONE')}\"}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "5f7102f1-23a1-5420-ac94-ddac9cf1f8c1",
+        "instanceIdentifier": "5f7102f1-23a1-5420-ac94-ddac9cf1f8c1",
+        "name": "5C-1. Extract Web/Juice Fields",
+        "type": "org.apache.nifi.processors.standard.EvaluateJsonPath",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 520.0,
+          "y": 920.0
+        },
+        "properties": {
+          "Destination": "flowfile-attribute",
+          "Return Type": "auto-detect",
+          "rt": "$.@timestamp",
+          "src": "$.source.ip",
+          "act": "$.event.action",
+          "status": "$.status",
+          "request": "$.url.path",
+          "msg": "$.message"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "887d9c71-a92a-5853-9950-c2ec2c2fa438",
+        "instanceIdentifier": "887d9c71-a92a-5853-9950-c2ec2c2fa438",
+        "name": "5C-2. Normalize Web CEF Attributes",
+        "type": "org.apache.nifi.processors.attributes.UpdateAttribute",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-update-attribute-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 520.0,
+          "y": 1120.0
+        },
+        "properties": {
+          "rt": "${rt:replaceNull(${now():format(\"yyyy-MM-dd'T'HH:mm:ss'Z'\", \"UTC\")})}",
+          "src": "${src:replaceNull('127.0.0.1')}",
+          "act": "${act:replaceNull('REQUEST')}",
+          "status": "${status:replaceEmpty('200')}",
+          "request": "${request:replaceNull('/')}",
+          "sigId": "WEB-${status:replaceEmpty('200')}",
+          "cefName": "Web_Access",
+          "severity": "${status:replaceEmpty('200'):equals('403'):ifElse('8', '2')}",
+          "logType": "fluent",
+          "tenantId": "juice-shop",
+          "proto": "HTTP",
+          "msg": "${msg:replaceNull('Web_Event'):replace(' ', '_')}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "bb69f842-d7da-57a7-b987-535ab7acc624",
+        "instanceIdentifier": "bb69f842-d7da-57a7-b987-535ab7acc624",
+        "name": "5C-3. Format Web CEF Payload",
+        "type": "org.apache.nifi.processors.standard.ReplaceText",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 520.0,
+          "y": 1320.0
+        },
+        "properties": {
+          "Replacement Strategy": "Always Replace",
+          "Evaluation Mode": "Entire text",
+          "Replacement Value": "{\"@timestamp\":\"${rt}\",\"tenant_id\":\"${tenantId}\",\"log_type\":\"${logType}\",\"status\":${status},\"severity\":${severity},\"event\":{\"action\":\"${act}\"},\"source\":{\"ip\":\"${src}\"},\"url\":{\"path\":\"${request}\"},\"message\":\"${msg}\",\"cef_raw\":\"CEF:0|ZeroLog|NiFi-Normalizer|2.13.0|${sigId}|${cefName}|${severity}|rt=${rt} src=${src} act=${act} status=${status} logType=${logType} tenantId=${tenantId} proto=${proto} request=${request} msg=${msg}\"}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "4c3eff0f-4fa0-4e20-9550-47dc6121df68",
+        "instanceIdentifier": "4c3eff0f-4fa0-4e20-9550-47dc6121df68",
+        "name": "6. PublishKafka (logs.normalized)",
+        "type": "org.apache.nifi.kafka.processors.PublishKafka",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-kafka-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 100.0,
+          "y": 1560.0
+        },
+        "properties": {
+          "Kafka Connection Service": "9a1f2b3c-4d5e-6f70-8192-a3b4c5d6e7f8",
+          "Topic Name": "logs.normalized",
+          "Kafka Key": "${src}",
+          "Transactions Enabled": "false",
+          "acks": "all"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "62755e77-cd0c-57d8-907a-70a7056de43b",
+        "instanceIdentifier": "62755e77-cd0c-57d8-907a-70a7056de43b",
+        "name": "7. Index to Elasticsearch",
+        "type": "org.apache.nifi.processors.standard.InvokeHTTP",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 100.0,
+          "y": 1780.0
+        },
+        "properties": {
+          "HTTP Method": "POST",
+          "Remote URL": "http://elasticsearch:9200/logs-${logType:replaceNull('zerolog')}/_doc",
+          "Content-Type": "application/json",
+          "Request Body Enabled": "true"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "Original",
+          "Response"
+        ],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+        "instanceIdentifier": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+        "name": "8A. Format Pre-Normalize DLQ",
+        "type": "org.apache.nifi.processors.standard.ReplaceText",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 920.0,
+          "y": 920.0
+        },
+        "properties": {
+          "Replacement Strategy": "Regex Replace",
+          "Search Value": "(?s)(.*)",
+          "Evaluation Mode": "Entire text",
+          "Replacement Value": "{\"stage\":\"normalize\",\"reason\":\"MISSING_REQUIRED\",\"original\":\"${'$1':escapeJson()}\"}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "failure"
+        ],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "9708c597-ce47-5612-9fbe-6f35dd1a8ace",
+        "instanceIdentifier": "9708c597-ce47-5612-9fbe-6f35dd1a8ace",
+        "name": "9A. PublishKafka (logs.dlq.pre-normalize)",
+        "type": "org.apache.nifi.kafka.processors.PublishKafka",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-kafka-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 920.0,
+          "y": 1140.0
+        },
+        "properties": {
+          "Kafka Connection Service": "9a1f2b3c-4d5e-6f70-8192-a3b4c5d6e7f8",
+          "Topic Name": "logs.dlq.pre-normalize",
+          "Kafka Key": "${log_type:replaceNull('unknown')}",
+          "Transactions Enabled": "false",
+          "acks": "all"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "success",
+          "failure"
+        ],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "971b846d-e84d-5a1d-b430-81bb09bb8b2d",
+        "instanceIdentifier": "971b846d-e84d-5a1d-b430-81bb09bb8b2d",
+        "name": "8B. Format Post-Normalize DLQ",
+        "type": "org.apache.nifi.processors.standard.ReplaceText",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-standard-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 520.0,
+          "y": 1780.0
+        },
+        "properties": {
+          "Replacement Strategy": "Regex Replace",
+          "Search Value": "(?s)(.*)",
+          "Evaluation Mode": "Entire text",
+          "Replacement Value": "{\"stage\":\"index\",\"reason\":\"INDEX_REJECTED\",\"original\":\"${'$1':escapeJson()}\"}"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "failure"
+        ],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      },
+      {
+        "identifier": "263e6853-046d-5fc7-a077-a07fc006c40c",
+        "instanceIdentifier": "263e6853-046d-5fc7-a077-a07fc006c40c",
+        "name": "9B. PublishKafka (logs.dlq.post-normalize)",
+        "type": "org.apache.nifi.kafka.processors.PublishKafka",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-kafka-nar",
+          "version": "2.13.0"
+        },
+        "position": {
+          "x": 920.0,
+          "y": 1780.0
+        },
+        "properties": {
+          "Kafka Connection Service": "9a1f2b3c-4d5e-6f70-8192-a3b4c5d6e7f8",
+          "Topic Name": "logs.dlq.post-normalize",
+          "Kafka Key": "${logType:replaceNull('unknown')}",
+          "Transactions Enabled": "false",
+          "acks": "all"
+        },
+        "schedulingPeriod": "0 sec",
+        "schedulingStrategy": "TIMER_DRIVEN",
+        "executionNode": "ALL",
+        "penaltyDuration": "30 sec",
+        "yieldDuration": "1 sec",
+        "bulletinLevel": "WARN",
+        "runDurationMillis": 0,
+        "concurrentlySchedulableTaskCount": 1,
+        "autoTerminatedRelationships": [
+          "success",
+          "failure"
+        ],
+        "componentType": "PROCESSOR",
+        "propertyDescriptors": {},
+        "style": {},
+        "retriedRelationships": [],
+        "backoffMechanism": "PENALIZE_FLOWFILE",
+        "maxBackoffPeriod": "10 mins",
+        "retryCount": 10
+      }
+    ],
+    "inputPorts": [],
+    "outputPorts": [],
+    "connections": [
+      {
+        "identifier": "e0c6abd0-878a-5985-a2ee-6ac6377d916f",
+        "instanceIdentifier": "e0c6abd0-878a-5985-a2ee-6ac6377d916f",
+        "source": {
+          "id": "89f1e30f-ea13-4a41-b7cb-c430c18fca9b",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "7700fef1-8ca4-470f-b85d-a6cd12ab8595",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "bc4c1722-de0b-598d-b135-12270857f2ab",
+        "instanceIdentifier": "bc4c1722-de0b-598d-b135-12270857f2ab",
+        "source": {
+          "id": "7700fef1-8ca4-470f-b85d-a6cd12ab8595",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "84afeee7-5810-42fa-9aa0-71c5c10f1600",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "splits"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "0b685d40-12a1-5a33-a01a-8af5da5d0767",
+        "instanceIdentifier": "0b685d40-12a1-5a33-a01a-8af5da5d0767",
+        "source": {
+          "id": "7700fef1-8ca4-470f-b85d-a6cd12ab8595",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "failure"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "8abbf77b-9bdd-54a9-98b9-cfd224c0642f",
+        "instanceIdentifier": "8abbf77b-9bdd-54a9-98b9-cfd224c0642f",
+        "source": {
+          "id": "84afeee7-5810-42fa-9aa0-71c5c10f1600",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "0fd2e96e-f2b6-43c1-bddb-643233c4b6d6",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "matched"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "694681fb-6813-5975-9eda-d9fa3ffd784c",
+        "instanceIdentifier": "694681fb-6813-5975-9eda-d9fa3ffd784c",
+        "source": {
+          "id": "84afeee7-5810-42fa-9aa0-71c5c10f1600",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "failure",
+          "unmatched"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "aea9ab2a-6461-5acf-95ca-9ee663708136",
+        "instanceIdentifier": "aea9ab2a-6461-5acf-95ca-9ee663708136",
+        "source": {
+          "id": "7c4f563f-0d10-515c-8754-8bb333692d07",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "b8afff8a-3723-5c02-88d6-9cba58b1e811",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "910fb9df-fccd-5f78-a0b7-4da80ccf8f44",
+        "instanceIdentifier": "910fb9df-fccd-5f78-a0b7-4da80ccf8f44",
+        "source": {
+          "id": "b8afff8a-3723-5c02-88d6-9cba58b1e811",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "0fd2e96e-f2b6-43c1-bddb-643233c4b6d6",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "2216275f-2f7a-519f-847a-0f4b74927b82",
+        "instanceIdentifier": "2216275f-2f7a-519f-847a-0f4b74927b82",
+        "source": {
+          "id": "0fd2e96e-f2b6-43c1-bddb-643233c4b6d6",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "unmatched"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "0da28b42-6c25-5286-8bf6-bb12a9068bf1",
+        "instanceIdentifier": "0da28b42-6c25-5286-8bf6-bb12a9068bf1",
+        "source": {
+          "id": "0fd2e96e-f2b6-43c1-bddb-643233c4b6d6",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "c226a97b-9aea-40bf-87f2-2379b84c1056",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "waf"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "0c3f0c39-2b9b-5e52-8967-ba9d56287217",
+        "instanceIdentifier": "0c3f0c39-2b9b-5e52-8967-ba9d56287217",
+        "source": {
+          "id": "c226a97b-9aea-40bf-87f2-2379b84c1056",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "74283f6e-1318-4fcc-8b6a-d0c2bffd5079",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "matched"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "e6400d70-f93f-5d20-a991-3894a879b442",
+        "instanceIdentifier": "e6400d70-f93f-5d20-a991-3894a879b442",
+        "source": {
+          "id": "c226a97b-9aea-40bf-87f2-2379b84c1056",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "failure",
+          "unmatched"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "57781040-1903-5995-b867-2c12a44b15a6",
+        "instanceIdentifier": "57781040-1903-5995-b867-2c12a44b15a6",
+        "source": {
+          "id": "74283f6e-1318-4fcc-8b6a-d0c2bffd5079",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "ac6f5bc7-afe1-463a-92b2-fd5ef8c1f5d0",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "b8e99a3a-4ff2-5e71-9bd4-f11b202c808a",
+        "instanceIdentifier": "b8e99a3a-4ff2-5e71-9bd4-f11b202c808a",
+        "source": {
+          "id": "ac6f5bc7-afe1-463a-92b2-fd5ef8c1f5d0",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "4c3eff0f-4fa0-4e20-9550-47dc6121df68",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "787a745f-e02a-5eab-ad6e-3855d7abe86a",
+        "instanceIdentifier": "787a745f-e02a-5eab-ad6e-3855d7abe86a",
+        "source": {
+          "id": "ac6f5bc7-afe1-463a-92b2-fd5ef8c1f5d0",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "failure"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "c893d69b-8caa-5db9-b71e-439356582956",
+        "instanceIdentifier": "c893d69b-8caa-5db9-b71e-439356582956",
+        "source": {
+          "id": "0fd2e96e-f2b6-43c1-bddb-643233c4b6d6",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "5925208b-6db9-4940-bc05-3a99a2ca7610",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "cloudtrail"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "290c110b-1fbb-553c-9958-94454f37cc83",
+        "instanceIdentifier": "290c110b-1fbb-553c-9958-94454f37cc83",
+        "source": {
+          "id": "5925208b-6db9-4940-bc05-3a99a2ca7610",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "101c824b-4710-4cb8-90a3-d42f6153690a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "matched"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "bc0e101b-2748-5863-a3c4-9a468ea1d589",
+        "instanceIdentifier": "bc0e101b-2748-5863-a3c4-9a468ea1d589",
+        "source": {
+          "id": "5925208b-6db9-4940-bc05-3a99a2ca7610",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "failure",
+          "unmatched"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "5d8e20f5-d22f-5823-be4e-9c89f3a15241",
+        "instanceIdentifier": "5d8e20f5-d22f-5823-be4e-9c89f3a15241",
+        "source": {
+          "id": "101c824b-4710-4cb8-90a3-d42f6153690a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "2287e124-16c4-4c53-945e-fe523b8ebc36",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "f533aee0-b991-53c3-95b4-625a36f1c39f",
+        "instanceIdentifier": "f533aee0-b991-53c3-95b4-625a36f1c39f",
+        "source": {
+          "id": "2287e124-16c4-4c53-945e-fe523b8ebc36",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "4c3eff0f-4fa0-4e20-9550-47dc6121df68",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "afa18f1e-1dd4-5535-8726-aaeea7d4d74c",
+        "instanceIdentifier": "afa18f1e-1dd4-5535-8726-aaeea7d4d74c",
+        "source": {
+          "id": "2287e124-16c4-4c53-945e-fe523b8ebc36",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "failure"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "c86c0c88-3452-5a53-a39d-fff9a1703809",
+        "instanceIdentifier": "c86c0c88-3452-5a53-a39d-fff9a1703809",
+        "source": {
+          "id": "0fd2e96e-f2b6-43c1-bddb-643233c4b6d6",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "5f7102f1-23a1-5420-ac94-ddac9cf1f8c1",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "fluent"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "80473eba-0b44-5fb5-9f6e-6d14259f5f8d",
+        "instanceIdentifier": "80473eba-0b44-5fb5-9f6e-6d14259f5f8d",
+        "source": {
+          "id": "5f7102f1-23a1-5420-ac94-ddac9cf1f8c1",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "887d9c71-a92a-5853-9950-c2ec2c2fa438",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "matched"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "f3d125a4-793a-51a3-936e-b892fe446ae0",
+        "instanceIdentifier": "f3d125a4-793a-51a3-936e-b892fe446ae0",
+        "source": {
+          "id": "5f7102f1-23a1-5420-ac94-ddac9cf1f8c1",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "failure",
+          "unmatched"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "0b4f06fd-6c89-5810-9465-3b95d90bade0",
+        "instanceIdentifier": "0b4f06fd-6c89-5810-9465-3b95d90bade0",
+        "source": {
+          "id": "887d9c71-a92a-5853-9950-c2ec2c2fa438",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "bb69f842-d7da-57a7-b987-535ab7acc624",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "488b79af-7d13-572a-9c43-c76fd271939f",
+        "instanceIdentifier": "488b79af-7d13-572a-9c43-c76fd271939f",
+        "source": {
+          "id": "bb69f842-d7da-57a7-b987-535ab7acc624",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "4c3eff0f-4fa0-4e20-9550-47dc6121df68",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "b707e3dd-965c-5457-ad3a-8b3a90120d36",
+        "instanceIdentifier": "b707e3dd-965c-5457-ad3a-8b3a90120d36",
+        "source": {
+          "id": "bb69f842-d7da-57a7-b987-535ab7acc624",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "failure"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "549cb4e4-0278-5538-a242-ba7bfb99b1d5",
+        "instanceIdentifier": "549cb4e4-0278-5538-a242-ba7bfb99b1d5",
+        "source": {
+          "id": "4c3eff0f-4fa0-4e20-9550-47dc6121df68",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "62755e77-cd0c-57d8-907a-70a7056de43b",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "b0a421ff-5d81-5c37-b162-191394045005",
+        "instanceIdentifier": "b0a421ff-5d81-5c37-b162-191394045005",
+        "source": {
+          "id": "4c3eff0f-4fa0-4e20-9550-47dc6121df68",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "971b846d-e84d-5a1d-b430-81bb09bb8b2d",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "failure"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "0bad479b-aff1-51cc-9da0-d5d3652685c6",
+        "instanceIdentifier": "0bad479b-aff1-51cc-9da0-d5d3652685c6",
+        "source": {
+          "id": "62755e77-cd0c-57d8-907a-70a7056de43b",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "971b846d-e84d-5a1d-b430-81bb09bb8b2d",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "Failure",
+          "Retry",
+          "No Retry"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "f927836f-8973-5724-bee0-4b5b651b0579",
+        "instanceIdentifier": "f927836f-8973-5724-bee0-4b5b651b0579",
+        "source": {
+          "id": "9e9ee5a7-8257-5d1d-9fb7-572aa94fba0a",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "9708c597-ce47-5612-9fbe-6f35dd1a8ace",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      },
+      {
+        "identifier": "b2e79c81-0083-5e4c-b14b-50c9b323f121",
+        "instanceIdentifier": "b2e79c81-0083-5e4c-b14b-50c9b323f121",
+        "source": {
+          "id": "971b846d-e84d-5a1d-b430-81bb09bb8b2d",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "destination": {
+          "id": "263e6853-046d-5fc7-a077-a07fc006c40c",
+          "type": "PROCESSOR",
+          "groupId": "21fa299e-474f-4453-bb67-d347d439bf16"
+        },
+        "selectedRelationships": [
+          "success"
+        ],
+        "flowFileExpiration": "0 sec",
+        "backPressureDataSizeThreshold": "1 GB",
+        "backPressureObjectThreshold": 10000,
+        "componentType": "CONNECTION",
+        "name": "",
+        "labelIndex": 1,
+        "zIndex": 0,
+        "bends": [],
+        "loadBalanceStrategy": "DO_NOT_LOAD_BALANCE",
+        "partitioningAttribute": "",
+        "loadBalanceCompression": "DO_NOT_COMPRESS"
+      }
+    ],
+    "labels": [],
+    "funnels": [],
+    "controllerServices": [
+      {
+        "identifier": "9a1f2b3c-4d5e-6f70-8192-a3b4c5d6e7f8",
+        "instanceIdentifier": "9a1f2b3c-4d5e-6f70-8192-a3b4c5d6e7f8",
+        "name": "Kafka3ConnectionService",
+        "comments": "",
+        "type": "org.apache.nifi.kafka.service.Kafka3ConnectionService",
+        "bundle": {
+          "group": "org.apache.nifi",
+          "artifact": "nifi-kafka-3-service-nar",
+          "version": "2.13.0"
+        },
+        "properties": {
+          "bootstrap.servers": "nifi-kafka:9092",
+          "security.protocol": "PLAINTEXT"
+        },
+        "propertyDescriptors": {},
+        "controllerServiceApis": [
+          {
+            "type": "org.apache.nifi.kafka.service.api.KafkaConnectionService",
+            "bundle": {
+              "group": "org.apache.nifi",
+              "artifact": "nifi-kafka-service-api-nar",
+              "version": "2.13.0"
+            }
+          }
+        ],
+        "scheduledState": "DISABLED",
+        "bulletinLevel": "WARN",
+        "componentType": "CONTROLLER_SERVICE"
+      }
+    ],
+    "defaultFlowFileExpiration": "0 sec",
+    "defaultBackPressureObjectThreshold": 10000,
+    "defaultBackPressureDataSizeThreshold": "1 GB",
+    "scheduledState": "ENABLED",
+    "executionEngine": "INHERITED",
+    "maxConcurrentTasks": 1,
+    "statelessFlowTimeout": "1 min",
+    "flowFileConcurrency": "UNBOUNDED",
+    "flowFileOutboundPolicy": "STREAM_WHEN_AVAILABLE",
+    "componentType": "PROCESS_GROUP"
+  },
+  "externalControllerServices": {},
+  "parameterContexts": {},
+  "flowEncodingVersion": "1.0",
+  "parameterProviders": {},
+  "latest": false
+}
