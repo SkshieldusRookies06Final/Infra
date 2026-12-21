@@ -48,13 +48,13 @@ if [ -n "${PGHOST:-}" ]; then
   pg_dump -h "${PGHOST}" -p "${PGPORT:-5432}" -U "${PG_USER}" -d "${PG_DB}" | gzip -c > "${PG_DUMP_FILE}" \
     || abort_backup "pg_dump 실행 실패"
   PG_COUNTS_RAW="$(psql -h "${PGHOST}" -p "${PGPORT:-5432}" -U "${PG_USER}" -d "${PG_DB}" -At -F ':' \
-    -c "SELECT status, count(*) FROM alerts GROUP BY status ORDER BY status;" 2>/dev/null || echo "")"
+    -c "SELECT status, count(*) FROM alert.alerts GROUP BY status ORDER BY status;" 2>/dev/null || echo "")"
 else
   kubectl exec -n "${NAMESPACE}" "${PG_POD}" -- pg_dump -U "${PG_USER}" -d "${PG_DB}" | gzip -c > "${PG_DUMP_FILE}" \
     || abort_backup "kubectl exec pg_dump 실패"
   PG_COUNTS_RAW="$(kubectl exec -n "${NAMESPACE}" "${PG_POD}" -- \
     psql -U "${PG_USER}" -d "${PG_DB}" -At -F ':' \
-    -c "SELECT status, count(*) FROM alerts GROUP BY status ORDER BY status;" 2>/dev/null || echo "")"
+    -c "SELECT status, count(*) FROM alert.alerts GROUP BY status ORDER BY status;" 2>/dev/null || echo "")"
 fi
 
 gzip -t "${PG_DUMP_FILE}" >/dev/null 2>&1 || abort_backup "postgres.sql.gz 무결성 검증 실패"
@@ -67,13 +67,48 @@ fi
 ES_DUMP_FILE="${WORK_DIR}/es_snapshot.ndjson.gz"
 if [ -n "${ES_URL:-}" ]; then
   ES_COUNT_JSON="$(curl -fsS "${ES_URL}/_cat/count?format=json")" || abort_backup "Elasticsearch _cat/count 조회 실패"
-  curl -fsS "${ES_URL}/_search?size=10000" | gzip -c > "${ES_DUMP_FILE}" || abort_backup "Elasticsearch 문서 추출 실패"
+  ES_FETCH_PREFIX=""
+  ES_BASE_URL="${ES_URL}"
 else
   ES_COUNT_JSON="$(kubectl exec -n "${NAMESPACE}" "${ES_POD}" -- curl -fsS "http://localhost:9200/_cat/count?format=json")" \
     || abort_backup "kubectl exec Elasticsearch _cat/count 실패"
-  kubectl exec -n "${NAMESPACE}" "${ES_POD}" -- curl -fsS "http://localhost:9200/_search?size=10000" | gzip -c > "${ES_DUMP_FILE}" \
-    || abort_backup "kubectl exec Elasticsearch 문서 추출 실패"
+  ES_FETCH_PREFIX="kubectl exec -n ${NAMESPACE} ${ES_POD} --"
+  ES_BASE_URL="http://localhost:9200"
 fi
+
+# 10,000건 이상 전체 문서 scroll 추출 (NDJSON gzip)
+python3 - <<'PY_SCROLL' "${ES_BASE_URL}" "${ES_DUMP_FILE}" "${ES_FETCH_PREFIX}" || abort_backup "Elasticsearch scroll 문서 추출 실패"
+import gzip, json, shlex, subprocess, sys
+
+base_url, out_path, exec_prefix = sys.argv[1:4]
+prefix_cmd = shlex.split(exec_prefix) if exec_prefix else []
+
+def es_call(method, path, body=None):
+    cmd = prefix_cmd + ["curl", "-fsS", "-X", method, f"{base_url}{path}", "-H", "Content-Type: application/json"]
+    if body is not None:
+        cmd += ["-d", json.dumps(body)]
+    return json.loads(subprocess.check_output(cmd, text=True))
+
+resp = es_call("POST", "/_search?scroll=2m&size=1000", {"query": {"match_all": {}}})
+scroll_id = resp.get("_scroll_id")
+try:
+    with gzip.open(out_path, "wt", encoding="utf-8") as gz:
+        while True:
+            hits = resp.get("hits", {}).get("hits", [])
+            if not hits:
+                break
+            for h in hits:
+                gz.write(json.dumps(h, ensure_ascii=False) + "
+")
+            resp = es_call("POST", "/_search/scroll", {"scroll": "2m", "scroll_id": scroll_id})
+            scroll_id = resp.get("_scroll_id", scroll_id)
+finally:
+    if scroll_id:
+        try:
+            es_call("DELETE", "/_search/scroll", {"scroll_id": [scroll_id]})
+        except Exception:
+            pass
+PY_SCROLL
 
 gzip -t "${ES_DUMP_FILE}" >/dev/null 2>&1 || abort_backup "es_snapshot.ndjson.gz 무결성 검증 실패"
 

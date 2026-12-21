@@ -63,7 +63,7 @@ elif [ "$1" = "exec" ]; then
   if [[ "${CMD}" == *"_cat/count"* ]]; then
     CNT="${MOCK_ACTUAL_ES:-120}"
     echo "[{\"count\":\"${CNT}\"}]"
-  elif [[ "${CMD}" == *"SELECT count(*) FROM alerts"* ]]; then
+  elif [[ "${CMD}" == *"SELECT count(*) FROM alert.alerts"* ]]; then
     echo "${MOCK_ACTUAL_PG:-4}"
   fi
 fi

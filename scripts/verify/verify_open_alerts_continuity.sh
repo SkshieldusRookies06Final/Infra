@@ -22,7 +22,7 @@ run_psql() {
 }
 
 echo "=== [1/3] 복원 직후 PostgreSQL 알림 상태별 건수 검증 (NEW=${EXPECTED_NEW}, ACK=${EXPECTED_ACK}, CLOSED=${EXPECTED_CLOSED}) ==="
-STATUS_RAW="$(run_psql "SELECT status, count(*) FROM alerts GROUP BY status ORDER BY status;")"
+STATUS_RAW="$(run_psql "SELECT status, count(*) FROM alert.alerts GROUP BY status ORDER BY status;")"
 
 python3 - << 'PY' "${STATUS_RAW}" "${EXPECTED_NEW}" "${EXPECTED_ACK}" "${EXPECTED_CLOSED}"
 import sys
@@ -40,7 +40,7 @@ print("[PASS] PostgreSQL 알림 상태별 건수 일치:", counts)
 PY
 
 echo "=== [2/3] detection_id 고유 제약 기반 중복 생성 방지 검증 ==="
-DUP_COUNT="$(run_psql "SELECT count(*) FROM (SELECT detection_id FROM alerts GROUP BY detection_id HAVING count(*) > 1) d;" | tr -d '[:space:]')"
+DUP_COUNT="$(run_psql "SELECT count(*) FROM (SELECT detection_id FROM alert.alerts GROUP BY detection_id HAVING count(*) > 1) d;" | tr -d '[:space:]')"
 if [ "${DUP_COUNT}" != "0" ]; then
   echo "[ERROR] 중복 detection_id 알림이 ${DUP_COUNT}건 존재합니다." >&2
   exit 1

@@ -28,8 +28,12 @@ for _ in $(seq 1 24); do
 done
 
 echo "=== [3/5] Terraform 관리 스택 파기 (zoose-target -> aws-k3s-soc, backup-s3 제외) ==="
-for stack in zoose-target aws-k3s-soc; do
-  TF_DIR="${INFRA_ROOT}/terraform/${stack}"
+for stack in zoose-target aws-k3s-soc Z-Login/On-ks/terraform; do
+  if [[ "${stack}" == */* ]]; then
+    TF_DIR="${INFRA_ROOT}/${stack}"
+  else
+    TF_DIR="${INFRA_ROOT}/terraform/${stack}"
+  fi
   if [ -f "${TF_DIR}/terraform.tfstate" ]; then
     terraform -chdir="${TF_DIR}" destroy -auto-approve
   fi
@@ -61,4 +65,13 @@ done
 
 echo "=== [5/5] 잔존 유료 리소스 0건 및 백업 버킷 보존 확인 ==="
 aws s3api head-bucket --bucket "${BACKUP_BUCKET}" --region "${REGION}" >/dev/null
+
+LB_REMAIN="$(aws elbv2 describe-load-balancers --region "${REGION}" --query 'length(LoadBalancers)' --output text)"
+VOL_REMAIN="$(aws ec2 describe-volumes --region "${REGION}" --filters Name=status,Values=available --query 'length(Volumes)' --output text)"
+LG_REMAIN="$(aws logs describe-log-groups --region "${REGION}" --query 'length(logGroups[?contains(logGroupName,`zerolog`) || contains(logGroupName,`zoose`) || contains(logGroupName,`redmine`)])' --output text)"
+
+if [ "${LB_REMAIN}" != "0" ] || [ "${VOL_REMAIN}" != "0" ] || [ "${LG_REMAIN}" != "0" ]; then
+  echo "[ERROR] 잔존 리소스가 남아 있습니다: LB=${LB_REMAIN}, EBS(available)=${VOL_REMAIN}, LogGroup=${LG_REMAIN}" >&2
+  exit 1
+fi
 echo "[OK] 클라우드 자원 소멸 완료 및 S3 백업 버킷(${BACKUP_BUCKET}) 보존 확인"

@@ -116,10 +116,10 @@ fi
 ACTUAL_ES="$(python3 -c 'import json,sys; d=json.loads(sys.argv[1]); print(int(d[0]["count"]) if d else 0)' "${ES_ACTUAL_JSON}")"
 
 if [ -n "${PGHOST:-}" ]; then
-  ACTUAL_PG="$(psql -h "${PGHOST}" -p "${PGPORT:-5432}" -U "${PG_USER}" -d "${PG_DB}" -At -c "SELECT count(*) FROM alerts;")" \
+  ACTUAL_PG="$(psql -h "${PGHOST}" -p "${PGPORT:-5432}" -U "${PG_USER}" -d "${PG_DB}" -At -c "SELECT count(*) FROM alert.alerts;")" \
     || abort_restore "복원 후 PostgreSQL alerts 건수 조회 실패"
 else
-  ACTUAL_PG="$(kubectl exec -n "${NAMESPACE}" "${PG_POD}" -- psql -U "${PG_USER}" -d "${PG_DB}" -At -c "SELECT count(*) FROM alerts;")" \
+  ACTUAL_PG="$(kubectl exec -n "${NAMESPACE}" "${PG_POD}" -- psql -U "${PG_USER}" -d "${PG_DB}" -At -c "SELECT count(*) FROM alert.alerts;")" \
     || abort_restore "복원 후 PostgreSQL alerts 건수 조회 실패"
 fi
 ACTUAL_PG="$(echo "${ACTUAL_PG}" | tr -d '[:space:]')"
