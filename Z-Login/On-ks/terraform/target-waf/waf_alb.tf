@@ -16,6 +16,11 @@ variable "target_ec2_id" {
   type = string
 }
 
+variable "allowed_alb_cidrs" {
+  type        = list(string)
+  description = "팀 공용 IP 및 관제 대상 EC2 공인 IP(/32)"
+}
+
 variable "collect_blocklist_rule_prefix" {
   type    = string
   default = "soc-blocklist"
@@ -36,7 +41,7 @@ resource "aws_security_group" "target_alb" {
     from_port   = 80
     to_port     = 80
     protocol    = "tcp"
-    cidr_blocks = ["0.0.0.0/0"] # 추후 G-18 확정 시 팀 IP + 관제 대상 EC2로 축소
+    cidr_blocks = var.allowed_alb_cidrs
   }
 
   egress {
