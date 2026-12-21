@@ -1,0 +1,17 @@
+services:
+  juice-shop:
+    image: bkimminich/juice-shop:latest
+    container_name: zerolog-juice-shop
+    restart: unless-stopped
+    ports:
+      - "3000:3000"
+    read_only: true
+    tmpfs:
+      - /tmp
+    security_opt:
+      - no-new-privileges:true
+    volumes:
+      # Fluent Bit 수집용 접속 로그 경로만 최소 공유 (인증서·에이전트 설정·체크포인트 마운트 금지)
+      - /var/log/juice-shop:/juice-shop/logs:rw
+    mem_limit: 512m
+    cpus: 0.5
