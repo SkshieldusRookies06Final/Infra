@@ -1,5 +1,5 @@
--- G-07 명세 (04_alerts.sql): 알림 및 상태 변경 이력 테이블
-CREATE TABLE IF NOT EXISTS alerts (
+-- G-07 명세 (04_alerts.sql): 알림 및 상태 변경 이력 테이블 (alert 스키마)
+CREATE TABLE IF NOT EXISTS alert.alerts (
   id             bigserial         PRIMARY KEY,
   detection_id   char(64)          NOT NULL,
   rule_id        text              NOT NULL,
@@ -23,52 +23,42 @@ CREATE TABLE IF NOT EXISTS alerts (
     OR (status = 'ACK'    AND assignee_id IS NOT NULL AND verdict IS NULL)
     OR (status = 'CLOSED' AND assignee_id IS NOT NULL AND verdict IS NOT NULL))
 );
-CREATE INDEX IF NOT EXISTS ix_alerts_list    ON alerts (status, priority, occurred_at DESC);
-CREATE INDEX IF NOT EXISTS ix_alerts_created ON alerts (created_at);
+CREATE INDEX IF NOT EXISTS ix_alerts_list    ON alert.alerts (status, priority, occurred_at DESC);
+CREATE INDEX IF NOT EXISTS ix_alerts_created ON alert.alerts (created_at);
 
-CREATE TABLE IF NOT EXISTS alert_history (
+CREATE TABLE IF NOT EXISTS alert.alert_history (
   id          bigserial    PRIMARY KEY,
-  alert_id    bigint       NOT NULL REFERENCES alerts (id),
+  alert_id    bigint       NOT NULL REFERENCES alert.alerts (id),
   from_status text         CHECK (from_status IN ('NEW','ACK','CLOSED')),
   to_status   text         NOT NULL CHECK (to_status IN ('NEW','ACK','CLOSED')),
   memo        text,
   changed_by  text         NOT NULL,
   changed_at  timestamptz  NOT NULL DEFAULT now()
 );
-CREATE INDEX IF NOT EXISTS ix_alert_history_alert ON alert_history (alert_id);
+CREATE INDEX IF NOT EXISTS ix_alert_history_alert ON alert.alert_history (alert_id);
 
--- G-27 명세: report_service 최소 권한 읽기 전용 뷰 (alert 스키마)
--- 기본 definer 권한(security_invoker 미설정)으로 동작하여 원본 테이블 직접 SELECT 없이 조회
-CREATE SCHEMA IF NOT EXISTS alert;
-
+-- G-27 명세 / ADR-175: report_service 최소 권한 읽기 전용 뷰 (알림 11열 · 이력 5열)
+-- assignee_id, ml_probability, memo 등은 제외한다.
 CREATE OR REPLACE VIEW alert.report_alerts_v AS
 SELECT
   id,
   detection_id,
   rule_id,
-  engine,
   source_type,
   priority,
   group_key,
   matched_rules,
   occurred_at,
   detected_at,
-  response,
-  created_at,
   status,
-  verdict,
-  assignee_id,
-  updated_at,
-  ml_probability
-FROM alerts;
+  verdict
+FROM alert.alerts;
 
 CREATE OR REPLACE VIEW alert.report_alert_history_v AS
 SELECT
-  id,
   alert_id,
   from_status,
   to_status,
-  memo,
   changed_by,
   changed_at
-FROM alert_history;
+FROM alert.alert_history;

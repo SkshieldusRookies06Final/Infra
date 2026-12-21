@@ -1,5 +1,5 @@
 -- G-01 & G-14 명세 (05_ground_truth.sql): 검증 데이터 테이블
-CREATE TABLE IF NOT EXISTS ground_truth (
+CREATE TABLE IF NOT EXISTS report.ground_truth (
   id             bigserial    PRIMARY KEY,
   started_at     timestamptz  NOT NULL,
   ended_at       timestamptz  NOT NULL,
@@ -15,4 +15,4 @@ CREATE TABLE IF NOT EXISTS ground_truth (
   CHECK (started_at <= ended_at),
   CHECK (tool <> 'replay' OR source_dataset IS NOT NULL)
 );
-CREATE INDEX IF NOT EXISTS ix_ground_truth_range ON ground_truth (started_at, ended_at);
+CREATE INDEX IF NOT EXISTS ix_ground_truth_range ON report.ground_truth (started_at, ended_at);

@@ -27,10 +27,9 @@ psql -v ON_ERROR_STOP=1 \
   -v alert_pw="${ALERT_DB_PASSWORD}" \
   -v report_pw="${REPORT_DB_PASSWORD}" \
   -v ml_export_pw="${ML_EXPORT_DB_PASSWORD}" <<'EOSQL'
--- public 스키마 CREATE 권한 회수 (G-02 ADR-25)
+-- public 스키마 CREATE 권한 회수 (G-02 ADR-25, ADR-173)
 REVOKE CREATE ON SCHEMA public FROM PUBLIC;
 
--- psql 변수를 세션 설정으로 안전하게 전달 ($$ 내부 치환 불가 우회)
 SELECT
   set_config('zerolog.auth_pw',         :'auth_pw',         false),
   set_config('zerolog.detect_pw',       :'detect_pw',       false),
@@ -39,7 +38,7 @@ SELECT
   set_config('zerolog.report_pw',       :'report_pw',       false),
   set_config('zerolog.ml_export_pw',    :'ml_export_pw',    false);
 
--- 서비스 계정 7종 멱등 생성/비밀번호 동기화 (ml_service 미생성)
+-- 서비스 계정 6종 멱등 생성/비밀번호 동기화 (ADR-176: alert_writer·ml_service 미생성)
 DO $$
 DECLARE
   rec record;
@@ -65,60 +64,55 @@ BEGIN
 END
 $$;
 
--- DB 접속 및 public 스키마 USAGE
 GRANT CONNECT ON DATABASE :"db_name" TO
   auth_service, detect_job, nifi_enrich, alert_service, report_service, ml_export;
 
-GRANT USAGE ON SCHEMA public TO
-  auth_service, detect_job, nifi_enrich, alert_service, report_service, ml_export;
+-- 계정별 기본 search_path 설정 (ml_export는 자기 스키마 없음)
+ALTER ROLE auth_service   SET search_path TO auth;
+ALTER ROLE detect_job     SET search_path TO detect;
+ALTER ROLE nifi_enrich    SET search_path TO enrich;
+ALTER ROLE alert_service  SET search_path TO alert;
+ALTER ROLE report_service SET search_path TO report;
 
 -- 1) auth_service (G-02 + G-22)
-GRANT SELECT, INSERT ON TABLE users TO auth_service;
-GRANT UPDATE (fail_count, locked_until) ON TABLE users TO auth_service;
-GRANT SELECT, INSERT, UPDATE ON TABLE employee_key TO auth_service;
-GRANT SELECT, INSERT, UPDATE ON TABLE signup_attempts TO auth_service;
-GRANT INSERT ON TABLE auth_audit TO auth_service;
-GRANT SELECT (id) ON TABLE auth_audit TO auth_service;
-GRANT SELECT, INSERT, UPDATE ON TABLE login_unknown_attempts TO auth_service;
-GRANT USAGE ON SEQUENCE users_id_seq, auth_audit_id_seq TO auth_service;
+GRANT USAGE ON SCHEMA auth TO auth_service;
+GRANT SELECT, INSERT ON TABLE auth.users TO auth_service;
+GRANT UPDATE (fail_count, locked_until) ON TABLE auth.users TO auth_service;
+GRANT SELECT, INSERT, UPDATE ON TABLE auth.employee_key, auth.signup_attempts, auth.login_unknown_attempts TO auth_service;
+GRANT INSERT ON TABLE auth.auth_audit TO auth_service;
+GRANT SELECT (id) ON TABLE auth.auth_audit TO auth_service;
+GRANT USAGE ON SEQUENCE auth.users_id_seq, auth.auth_audit_id_seq TO auth_service;
 
 -- 2) detect_job
-GRANT SELECT ON TABLE detect_rules TO detect_job;
+GRANT USAGE ON SCHEMA detect TO detect_job;
+GRANT SELECT ON TABLE detect.detect_rules TO detect_job;
 
--- 3) nifi_enrich
-GRANT SELECT ON TABLE assets, geoip, blocked_ips TO nifi_enrich;
+-- 3) nifi_enrich (예외: alert.blocked_ips 읽기 전용)
+GRANT USAGE ON SCHEMA enrich, alert TO nifi_enrich;
+GRANT SELECT ON TABLE enrich.assets, enrich.geoip, alert.blocked_ips TO nifi_enrich;
 
--- 5) alert_service (ml_probability UPDATE 포함)
-GRANT SELECT, INSERT ON TABLE alerts TO alert_service;
-GRANT UPDATE (status, assignee_id, verdict, updated_at, ml_probability) ON TABLE alerts TO alert_service;
-GRANT SELECT (id, name) ON TABLE detect_rules TO alert_service;
-GRANT SELECT, INSERT ON TABLE alert_history, responses, blocked_ips, blocked_accounts TO alert_service;
+-- 4) alert_service (예외: detect.detect_rules(id, name) 읽기 전용)
+GRANT USAGE ON SCHEMA alert, detect TO alert_service;
+GRANT SELECT, INSERT ON TABLE alert.alerts TO alert_service;
+GRANT UPDATE (status, assignee_id, verdict, updated_at, ml_probability) ON TABLE alert.alerts TO alert_service;
+GRANT SELECT (id, name) ON TABLE detect.detect_rules TO alert_service;
+GRANT SELECT, INSERT ON TABLE alert.alert_history, alert.responses, alert.blocked_ips, alert.blocked_accounts TO alert_service;
 GRANT USAGE ON SEQUENCE
-  alerts_id_seq,
-  alert_history_id_seq,
-  responses_id_seq,
-  blocked_ips_id_seq,
-  blocked_accounts_id_seq
+  alert.alerts_id_seq,
+  alert.alert_history_id_seq,
+  alert.responses_id_seq,
+  alert.blocked_ips_id_seq,
+  alert.blocked_accounts_id_seq
 TO alert_service;
 
--- 6) report_service (최소 권한: ground_truth + detect_rules(id, name)만 허용)
-GRANT SELECT, INSERT ON TABLE ground_truth TO report_service;
-GRANT USAGE ON SEQUENCE ground_truth_id_seq TO report_service;
-GRANT SELECT (id, name) ON TABLE detect_rules TO report_service;
+-- 5) report_service (예외: detect.detect_rules(id, name) + alert 뷰 2종 읽기 전용)
+GRANT USAGE ON SCHEMA report, detect, alert TO report_service;
+GRANT SELECT, INSERT ON TABLE report.ground_truth TO report_service;
+GRANT USAGE ON SEQUENCE report.ground_truth_id_seq TO report_service;
+GRANT SELECT (id, name) ON TABLE detect.detect_rules TO report_service;
+GRANT SELECT ON TABLE alert.report_alerts_v, alert.report_alert_history_v TO report_service;
 
--- 7) ml_export
-GRANT SELECT ON TABLE alerts, ground_truth TO ml_export;
-
--- report_service 뷰 권한 (04_alerts.sql에 alert 스키마/뷰 추가 시 자동 적용)
-DO $$
-BEGIN
-  IF EXISTS (SELECT 1 FROM pg_namespace WHERE nspname = 'alert')
-     AND to_regclass('alert.report_alerts_v') IS NOT NULL
-     AND to_regclass('alert.report_alert_history_v') IS NOT NULL THEN
-    GRANT USAGE ON SCHEMA alert TO report_service;
-    GRANT SELECT ON TABLE alert.report_alerts_v, alert.report_alert_history_v TO report_service;
-  ELSE
-    RAISE NOTICE 'alert schema/views not defined yet; skip report_service view grants';
-  END IF;
-END $$;
+-- 6) ml_export (읽기 전용 예외: alert.alerts, report.ground_truth)
+GRANT USAGE ON SCHEMA alert, report TO ml_export;
+GRANT SELECT ON TABLE alert.alerts, report.ground_truth TO ml_export;
 EOSQL
