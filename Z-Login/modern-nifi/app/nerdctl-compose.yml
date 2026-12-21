@@ -1,0 +1,100 @@
+services:
+  nifi:
+    image: ${NIFI_IMAGE}
+    container_name: nifi-collector
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 4g
+    ports:
+      - "8090:8090"
+    environment:
+      - NIFI_WEB_HTTPS_HOST=0.0.0.0
+      - NIFI_WEB_HTTPS_PORT=8090
+      - NIFI_WEB_PROXY_HOST=${NIFI_WEB_PROXY_HOST}
+      - SINGLE_USER_CREDENTIALS_USERNAME=${NIFI_SINGLE_USER_USERNAME}
+      - SINGLE_USER_CREDENTIALS_PASSWORD=${NIFI_SINGLE_USER_PASSWORD}
+      - NIFI_JVM_HEAP_INIT=1g
+      - NIFI_JVM_HEAP_MAX=2g
+    networks:
+      - zerolog-nifi-net
+      - nifi-app-net
+
+
+  spark-master:
+    image: ${SPARK_IMAGE}
+    container_name: nifi-spark-master
+    deploy:
+      resources:
+        limits:
+          cpus: "1.0"
+          memory: 1536m
+    ports:
+      - "7077:7077"
+      - "8081:8080"
+    environment:
+      - SPARK_MODE=master
+      - SPARK_DAEMON_MEMORY=1g
+      - SPARK_MASTER_WEBUI_PORT=8080
+    networks:
+      - zerolog-nifi-net
+      - nifi-app-net
+
+  spark-worker:
+    image: ${SPARK_IMAGE}
+    container_name: nifi-spark-worker
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 3g
+    depends_on:
+      - spark-master
+    ports:
+      - "8082:8081"
+    environment:
+      - SPARK_MODE=worker
+      - SPARK_MASTER_URL=spark://spark-master:7077
+      - SPARK_WORKER_MEMORY=2g
+      - SPARK_WORKER_CORES=2
+      - SPARK_WORKER_WEBUI_PORT=8081
+    networks:
+      - zerolog-nifi-net
+      - nifi-app-net
+
+  control-plane:
+    image: ${CONTROL_PLANE_IMAGE}
+    container_name: nifi-control-plane
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2560m
+    environment:
+      SPRING_PROFILES_ACTIVE: prod
+      SPRING_DATA_REDIS_HOST: redis
+      SPRING_DATA_REDIS_PORT: 6379
+      SPRING_DATA_REDIS_PASSWORD: ""
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/${POSTGRES_DB}?currentSchema=legacy,public
+      SPRING_DATASOURCE_USERNAME: ${POSTGRES_USER}
+      SPRING_DATASOURCE_PASSWORD: ${POSTGRES_PASSWORD}
+      OPENSEARCH_URL: http://elasticsearch:9200
+      KAFKA_BOOTSTRAP_SERVERS: kafka:9092
+      ZEROLOG_KAFKA_TOPICS: ${ZEROLOG_KAFKA_TOPICS}
+      JWT_SECRET: ${JWT_SECRET}
+      JAVA_OPTS: "-Xms1g -Xmx1536m -XX:+UseG1GC"
+      JAVA_TOOL_OPTIONS: "-Xms1g -Xmx1536m -XX:+UseG1GC"
+    ports:
+      - "8080:8080"
+    networks:
+      - zerolog-nifi-net
+      - nifi-app-net
+
+networks:
+  zerolog-nifi-net:
+    external: true
+  nifi-app-net:
+    driver: bridge
