@@ -65,3 +65,16 @@ resource "aws_iam_role_policy" "trail_to_logs" {
     }]
   })
 }
+
+resource "aws_cloudtrail" "this" {
+  name                       = local.log_group_name # 추적 이름은 명세에 없어 로그 그룹과 같게 둠
+  s3_bucket_name             = aws_s3_bucket.trail.id
+  is_multi_region_trail      = true                                           # 기본값 false는 한 리전만 기록함
+  cloud_watch_logs_group_arn = "${aws_cloudwatch_log_group.cloudtrail.arn}:*" # 추적은 끝에 :* 붙은 ARN을 받음
+  cloud_watch_logs_role_arn  = aws_iam_role.trail_to_logs.arn
+
+  depends_on = [ # 정책이 먼저 붙어 있어야 추적 만들 때 권한 확인 통과함
+    aws_s3_bucket_policy.trail,
+    aws_iam_role_policy.trail_to_logs,
+  ]
+}
