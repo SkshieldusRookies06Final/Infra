@@ -102,7 +102,7 @@ resource "aws_wafv2_ip_set" "soc_blocklist" {
 
 # --- AWS WAF Web ACL: Blocklist만 Block, 관리형 규칙 3종은 모두 Count ---
 resource "aws_wafv2_web_acl" "target" {
-  name  = "zerolog-target-webacl"
+  name  = "Login-acl"
   scope = "REGIONAL"
 
   default_action {
@@ -189,7 +189,7 @@ resource "aws_wafv2_web_acl" "target" {
 
   visibility_config {
     cloudwatch_metrics_enabled = true
-    metric_name                = "zerolog-target-webacl"
+    metric_name                = "Login-acl"
     sampled_requests_enabled   = true
   }
 }
