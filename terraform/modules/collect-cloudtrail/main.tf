@@ -7,3 +7,36 @@ resource "aws_cloudwatch_log_group" "cloudtrail" {
   name              = local.log_group_name
   retention_in_days = local.retention_days
 }
+
+data "aws_caller_identity" "current" {} # 버킷 정책에 넣을 계정 번호
+
+resource "aws_s3_bucket" "trail" {
+  bucket_prefix = "soc-cloudtrail-" # 버킷 이름은 전 세계에서 하나라 뒤에 자동으로 글자 붙임
+  force_destroy = var.trail_bucket_force_destroy
+}
+
+resource "aws_s3_bucket_policy" "trail" {
+  bucket = aws_s3_bucket.trail.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [
+      {
+        Sid       = "AWSCloudTrailAclCheck" # 추적이 버킷 권한부터 확인함
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:GetBucketAcl"
+        Resource  = aws_s3_bucket.trail.arn
+      },
+      {
+        Sid       = "AWSCloudTrailWrite" # 우리 계정 경로에만 쓰게 함
+        Effect    = "Allow"
+        Principal = { Service = "cloudtrail.amazonaws.com" }
+        Action    = "s3:PutObject"
+        Resource  = "${aws_s3_bucket.trail.arn}/AWSLogs/${data.aws_caller_identity.current.account_id}/*"
+        Condition = {
+          StringEquals = { "s3:x-amz-acl" = "bucket-owner-full-control" }
+        }
+      }
+    ]
+  })
+}
