@@ -40,3 +40,28 @@ resource "aws_s3_bucket_policy" "trail" {
     ]
   })
 }
+
+resource "aws_iam_role" "trail_to_logs" {
+  name_prefix = "soc-cloudtrail-to-logs-" # 역할 이름도 계정 안에서 겹치면 안 돼서 뒤에 자동으로 글자 붙임
+  assume_role_policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect    = "Allow"
+      Principal = { Service = "cloudtrail.amazonaws.com" } # CloudTrail 서비스만 이 역할을 넘겨받음
+      Action    = "sts:AssumeRole"
+    }]
+  })
+}
+
+resource "aws_iam_role_policy" "trail_to_logs" {
+  name = "write-soc-cloudtrail"
+  role = aws_iam_role.trail_to_logs.id
+  policy = jsonencode({
+    Version = "2012-10-17"
+    Statement = [{
+      Effect   = "Allow"
+      Action   = ["logs:CreateLogStream", "logs:PutLogEvents"]
+      Resource = "${aws_cloudwatch_log_group.cloudtrail.arn}:*" # soc-cloudtrail 안의 스트림에만 씀
+    }]
+  })
+}
