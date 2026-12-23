@@ -1,8 +1,8 @@
 locals {
   cluster_name = "zerolog-eks"
   vpc_cidr     = "10.30.0.0/16"
-  azs          = ["ap-northeast-2a", "ap-northeast-2c"]
-  public_cidrs = ["10.30.1.0/24", "10.30.2.0/24"]
+  azs          = ["ap-northeast-2a", "ap-northeast-2c", "ap-northeast-2d"]
+  public_cidrs = ["10.30.1.0/24", "10.30.2.0/24", "10.30.3.0/24"]
 }
 
 resource "aws_vpc" "eks" {
@@ -31,9 +31,9 @@ resource "aws_subnet" "public" {
   map_public_ip_on_launch = true
 
   tags = {
-    Name                                        = "${local.cluster_name}-public-${local.azs[count.index]}"
+    Name                                          = "${local.cluster_name}-public-${local.azs[count.index]}"
     "kubernetes.io/cluster/${local.cluster_name}" = "shared"
-    "kubernetes.io/role/elb"                    = "1"
+    "kubernetes.io/role/elb"                      = "1"
   }
 }
 
