@@ -82,7 +82,7 @@ resource "aws_security_group" "juice_ec2_sg" {
 
 resource "aws_instance" "juice_shop" {
   ami                         = data.aws_ami.ubuntu_2204.id
-  instance_type               = "t3.medium"
+  instance_type               = "t3.small"
   subnet_id                   = var.target_subnet_id
   vpc_security_group_ids      = [aws_security_group.juice_ec2_sg.id]
   associate_public_ip_address = true
@@ -117,7 +117,7 @@ docker run -d \
 USERDATA
 
   tags = {
-    Name = "zoose-juice-shop-t3-medium"
+    Name = "zoose-juice-shop-t3-small"
   }
 }
 
