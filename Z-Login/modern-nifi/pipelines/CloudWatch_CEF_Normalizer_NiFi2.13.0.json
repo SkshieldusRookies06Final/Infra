@@ -137,7 +137,7 @@
           "Kafka Connection Service": "9a1f2b3c-4d5e-6f70-8192-a3b4c5d6e7f8",
           "Group ID": "zerolog-nifi-normalizer",
           "Topic Format": "names",
-          "Topics": "logs.raw.trail,logs.raw.waf,logs.raw.juice",
+          "Topics": "logs.raw.trail,logs.raw.waf,logs.raw.juice,logs.raw.cloudwatch,waf-logs,apms-logs",
           "auto.offset.reset": "earliest",
           "Commit Offsets": "true",
           "Processing Strategy": "FLOW_FILE"
@@ -174,7 +174,7 @@
           "y": 340.0
         },
         "properties": {
-          "log_type": "${kafka.topic:equals('logs.raw.trail'):ifElse('cloudtrail', ${kafka.topic:equals('logs.raw.waf'):ifElse('waf', 'fluent')})}"
+          "log_type": "${kafka.topic:equals('logs.raw.trail'):ifElse('cloudtrail', ${kafka.topic:equals('logs.raw.waf'):or(${kafka.topic:equals('waf-logs')}):ifElse('waf', 'fluent')})}"
         },
         "schedulingPeriod": "0 sec",
         "schedulingStrategy": "TIMER_DRIVEN",
@@ -489,7 +489,8 @@
           "act": "$.event.action",
           "status": "$.status",
           "request": "$.url.path",
-          "msg": "$.message"
+          "msg": "$.message",
+          "docker_log": "$.log"
         },
         "schedulingPeriod": "0 sec",
         "schedulingStrategy": "TIMER_DRIVEN",
