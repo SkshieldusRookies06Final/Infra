@@ -20,3 +20,4 @@ kubeconfig*
 __pycache__/
 *.py[cod]
 terraform/backup-s3/
+infra/certs/
