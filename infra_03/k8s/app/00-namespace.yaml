@@ -1,0 +1,7 @@
+# 앱 계층 네임스페이스. tier=app 표시는 데이터 계층 NetworkPolicy가 본다(data/40-networkpolicy.yaml).
+apiVersion: v1
+kind: Namespace
+metadata:
+  name: zerolog-app
+  labels:
+    tier: app

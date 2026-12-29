@@ -1,0 +1,48 @@
+# 수집 엔드포인트 NLB — G-03 [수집 엔드포인트와 Kafka 바깥 리스너] · 시스템 아키텍처 v7 ④
+#
+# NLB 1대 · 리스너 3개 · 브로커 n은 collect_port(5140) + n.
+#
+# 포트마다 브로커 하나로만 가게 하는 방법(2026-12-28 결정 "NLB 1대 + 포트 분리"):
+#   - 이 서비스는 브로커 셋을 모두 고른다. 그래서 포트마다 대상 그룹에 파드 셋이 다 등록된다.
+#   - 그런데 브로커 n은 자기 포트(5140+n)에서만 듣는다(03-kafka-statefulset.yaml).
+#   - NLB 상태 검사(TCP)가 그 포트를 안 듣는 브로커 둘을 비정상으로 보고 빼므로,
+#     포트마다 브로커 하나만 받는다.
+#
+# TARGET_EC2_IP는 deploy_kafka.sh가 그날의 관제 대상 EC2 공인 IP로 바꿔 넣는다(envsubst).
+apiVersion: v1
+kind: Service
+metadata:
+  name: kafka-collect-nlb
+  namespace: zerolog-data
+  annotations:
+    service.beta.kubernetes.io/aws-load-balancer-type: "external"
+    service.beta.kubernetes.io/aws-load-balancer-scheme: "internet-facing"
+    service.beta.kubernetes.io/aws-load-balancer-nlb-target-type: "ip"
+    # 퍼블릭 서브넷 d에만 둔다(서브넷 ID는 매일 바뀌므로 Name 태그로 가리킨다 — terraform/daily/vpc.tf)
+    service.beta.kubernetes.io/aws-load-balancer-subnets: "zerolog-eks-public-d"
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-protocol: "TCP"
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-interval: "10"
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-healthy-threshold: "2"
+    service.beta.kubernetes.io/aws-load-balancer-healthcheck-unhealthy-threshold: "2"
+spec:
+  type: LoadBalancer
+  loadBalancerClass: service.k8s.aws/nlb
+  # 주소 제한(TH-5): 컨트롤러가 NLB 보안 그룹에 이 주소의 5140~5142만 연다.
+  # NLB는 만든 뒤 보안 그룹을 새로 붙일 수 없으므로 처음 만들 때 들어가야 한다.
+  loadBalancerSourceRanges:
+    - "${TARGET_EC2_IP}/32"
+  selector:
+    app: kafka
+  ports:
+    - name: collect-0
+      port: 5140
+      targetPort: 5140
+      protocol: TCP
+    - name: collect-1
+      port: 5141
+      targetPort: 5141
+      protocol: TCP
+    - name: collect-2
+      port: 5142
+      targetPort: 5142
+      protocol: TCP

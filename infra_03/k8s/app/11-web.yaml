@@ -1,0 +1,56 @@
+# 관제 화면 — frontend 브랜치 G-02d (web/Dockerfile: node 22 빌드 → nginx 1.29, 80번)
+#   화면은 /api 상대 경로로 부른다. Ingress가 /api 는 게이트웨이, 나머지는 여기로 보낸다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: web
+  namespace: zerolog-app
+  annotations:
+    # ALB 상태 검사 경로(Ingress 기본값 /actuator/health 는 게이트웨이용)
+    alb.ingress.kubernetes.io/healthcheck-path: /
+spec:
+  selector:
+    app: web
+  ports:
+    - name: http
+      port: 80
+      targetPort: 80
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: web
+  namespace: zerolog-app
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: web
+  strategy:
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+  template:
+    metadata:
+      labels:
+        app: web
+    spec:
+      # 같은 네임스페이스의 서비스(alert · auth …)마다 쿠버네티스가 넣는 ALERT_PORT=tcp://… 같은 변수를 끈다.
+      # 알림 서비스는 server.port를 ALERT_PORT로 읽어서, 끄지 않으면 기동이 멈춘다(2026-12-29 minikube 시험).
+      enableServiceLinks: false
+      containers:
+        - name: web
+          image: __ECR__/zerolog/web:__TAG__
+          ports:
+            - containerPort: 80
+          readinessProbe:
+            httpGet:
+              path: /
+              port: 80
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 20m
+              memory: 32Mi
+            limits:
+              memory: 128Mi

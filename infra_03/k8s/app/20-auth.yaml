@@ -1,0 +1,75 @@
+# 인증 서비스 — backend develop (services/auth). DB 계정 이름은 코드에 auth_service로 박혀 있다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: auth
+  namespace: zerolog-app
+spec:
+  selector:
+    app: auth
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: auth
+  namespace: zerolog-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: auth
+  template:
+    metadata:
+      labels:
+        app: auth
+    spec:
+      # 같은 네임스페이스의 서비스(alert · auth …)마다 쿠버네티스가 넣는 ALERT_PORT=tcp://… 같은 변수를 끈다.
+      # 알림 서비스는 server.port를 ALERT_PORT로 읽어서, 끄지 않으면 기동이 멈춘다(2026-12-29 minikube 시험).
+      enableServiceLinks: false
+      containers:
+        - name: auth
+          image: __ECR__/zerolog/auth:__TAG__
+          ports:
+            - containerPort: 8080
+          env:
+            - name: AUTH_DB_URL
+              value: jdbc:postgresql://postgres.zerolog-data.svc.cluster.local:5432/zerolog
+            - name: AUTH_DB_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: AUTH_DB_PASSWORD
+            - name: EMPLOYEE_KEY
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: EMPLOYEE_KEY
+            - name: JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  name: app-secrets
+                  key: JWT_SECRET
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=75"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health
+              port: 8080
+            initialDelaySeconds: 90
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 512Mi

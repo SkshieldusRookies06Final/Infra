@@ -1,0 +1,80 @@
+# PostgreSQL 17 — DB 1 · 스키마 5(auth · alert · report · detect · enrich, ADR-173) · 아키텍처 v7
+#   관리 계정 zerolog, DB 이름 zerolog (backend .env.example · G-02 시험과 같다).
+#   서비스 계정 6개는 postgres-init/10_service_accounts.sh가 만든다. 각 서비스는 자기 계정으로만 붙는다.
+#   초기화 파일: up.sh가 data/postgres-init 폴더로 ConfigMap postgres-init를 만든다.
+#   암호: 시크릿 postgres-secrets (up.sh가 secrets.env에서 만든다 — 저장소에 두지 않는다)
+#   매일 종료 전 pg_dump를 S3에 둔다(G-10). 클러스터 안에서만 닿는다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: postgres
+  namespace: zerolog-data
+spec:
+  selector:
+    app: postgres
+  ports:
+    - { name: postgres, port: 5432, targetPort: 5432 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: postgres
+  namespace: zerolog-data
+spec:
+  serviceName: postgres
+  replicas: 1
+  selector:
+    matchLabels:
+      app: postgres
+  template:
+    metadata:
+      labels:
+        app: postgres
+    spec:
+      terminationGracePeriodSeconds: 60
+      containers:
+        - name: postgres
+          image: postgres:17-alpine
+          # G-01 로컬 compose와 같은 실행 옵션
+          args: ["postgres", "-c", "shared_buffers=512MB", "-c", "work_mem=8MB", "-c", "max_connections=100"]
+          ports:
+            - { name: postgres, containerPort: 5432 }
+          env:
+            - { name: POSTGRES_USER, value: "zerolog" }
+            - { name: POSTGRES_DB, value: "zerolog" }
+            - { name: PGDATA, value: "/var/lib/postgresql/data/pgdata" } # 볼륨 맨 위 lost+found 피함
+          envFrom:
+            # POSTGRES_PASSWORD · AUTH_DB_PASSWORD · DETECT_DB_PASSWORD · NIFI_DB_PASSWORD
+            # ALERT_DB_PASSWORD · REPORT_DB_PASSWORD · ML_EXPORT_DB_PASSWORD
+            - secretRef:
+                name: postgres-secrets
+          resources:
+            requests:
+              cpu: "250m"
+              memory: "1Gi"
+            limits:
+              memory: "2Gi"
+          readinessProbe:
+            exec:
+              command: ["pg_isready", "-U", "zerolog", "-d", "zerolog"]
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/postgresql/data
+            - name: init
+              mountPath: /docker-entrypoint-initdb.d
+              readOnly: true
+      volumes:
+        - name: init
+          configMap:
+            name: postgres-init
+            defaultMode: 0755 # .sh 를 실행 파일로
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: gp3
+        resources:
+          requests:
+            storage: 20Gi

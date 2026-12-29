@@ -1,0 +1,55 @@
+# 매일 기동 때 한 번: ES 이벤트 색인 틀 올리기 → NiFi 흐름 올리기 · 파라미터 · 켜기 · 시작
+#   설정 맵 nifi-flows(normalize.json · load.json · load_flows.py)와 es-template(events-template.json)은 up.sh가 만든다.
+#   덮어쓰는 파라미터: 카프카 주소(흐름 기본값 kafka:29092는 로컬용), NiFi DB 암호.
+#   나머지(postgres:5432 · redis:6379 · elasticsearch:9200)는 같은 네임스페이스라 흐름 기본값 그대로 맞는다.
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: nifi-load-flows
+  namespace: zerolog-data
+spec:
+  backoffLimit: 3
+  ttlSecondsAfterFinished: 3600
+  template:
+    spec:
+      restartPolicy: OnFailure
+      initContainers:
+        - name: es-template
+          image: curlimages/curl:8.17.0
+          command:
+            - sh
+            - -c
+            - |
+              set -eu
+              curl -sf -o /dev/null --retry 60 --retry-delay 5 --retry-all-errors "$ES_URL"
+              curl -sS --fail-with-body -X PUT "$ES_URL/_index_template/events" \
+                -H "Content-Type: application/json" --data-binary @/es/events-template.json
+          env:
+            - name: ES_URL
+              value: http://elasticsearch:9200
+          volumeMounts:
+            - { name: es-template, mountPath: /es }
+      containers:
+        - name: load-flows
+          image: python:3.12-alpine
+          command: ["python", "-X", "utf8", "-I", "/flows/load_flows.py"]
+          env:
+            - { name: NIFI_URL, value: "https://nifi:8443" }
+            - { name: FLOW_DIR, value: /flows }
+            - { name: P_KAFKA_BOOTSTRAP_SERVERS, value: "kafka:9092" }
+            - { name: P_KAFKA_SECURITY_PROTOCOL, value: PLAINTEXT }
+            - name: NIFI_USERNAME
+              valueFrom: { secretKeyRef: { name: nifi-secrets, key: NIFI_USERNAME } }
+            - name: NIFI_PASSWORD
+              valueFrom: { secretKeyRef: { name: nifi-secrets, key: NIFI_PASSWORD } }
+            - name: P_NIFI_DB_PASSWORD
+              valueFrom: { secretKeyRef: { name: postgres-secrets, key: NIFI_DB_PASSWORD } }
+          volumeMounts:
+            - { name: flows, mountPath: /flows }
+      volumes:
+        - name: flows
+          configMap:
+            name: nifi-flows
+        - name: es-template
+          configMap:
+            name: es-template

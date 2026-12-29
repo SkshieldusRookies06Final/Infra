@@ -1,0 +1,45 @@
+# Redis 8.2 — 정규화의 보강 값 캐시만(아키텍처 v7). 백업 · 복원하지 않는다(G-10 T-002).
+#   비어서 시작하고 없으면 PostgreSQL에서 다시 채운다. 그래서 볼륨 없음 · 저장 끔.
+#   실행 옵션은 G-01 로컬 compose(modern-nifi/data)와 같다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: zerolog-data
+spec:
+  selector:
+    app: redis
+  ports:
+    - { name: redis, port: 6379, targetPort: 6379 }
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: redis
+  namespace: zerolog-data
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: redis
+  template:
+    metadata:
+      labels:
+        app: redis
+    spec:
+      containers:
+        - name: redis
+          image: redis:8.2-alpine
+          args: ["redis-server", "--appendonly", "no", "--save", "", "--maxmemory", "768mb", "--maxmemory-policy", "allkeys-lru"]
+          ports:
+            - { name: redis, containerPort: 6379 }
+          resources:
+            requests:
+              cpu: "100m"
+              memory: "1Gi"
+            limits:
+              memory: "1Gi"
+          readinessProbe:
+            exec:
+              command: ["redis-cli", "ping"]
+            periodSeconds: 10

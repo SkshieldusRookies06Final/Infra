@@ -1,0 +1,97 @@
+# 앱 계층 NetworkPolicy — TH-17 · G-03 표 "서비스 사이 접근"
+#   1) 기본은 들어오는 것 전부 막음
+#   2) 게이트웨이 · 화면: ALB(퍼블릭 서브넷 10.0.0.0/24 · 10.0.1.0/24)에서만
+#   3) 인증 · 검색 · 알림 · 보고(8080): 게이트웨이 파드에서만
+#   4) ML 계산 API(8000): 알림 서비스 파드(알림 처리 작업 포함 — 같은 이미지, ADR-176)에서만
+#   kubelet 상태 검사는 노드 IP라 정책과 상관없이 허용된다(EKS 네트워크 정책 문서).
+#   동작하려면 vpc-cni 추가 기능의 enableNetworkPolicy가 켜져 있어야 한다(terraform/daily/eks.tf).
+#   나가는 쪽은 막지 않는다(DNS · S3 · 데이터 계층).
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: zerolog-app
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: gateway-from-alb
+  namespace: zerolog-app
+spec:
+  podSelector:
+    matchLabels:
+      app: gateway
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.0.0.0/23
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: web-from-alb-and-gateway
+  namespace: zerolog-app
+spec:
+  podSelector:
+    matchLabels:
+      app: web
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.0.0.0/23
+        - podSelector:
+            matchLabels:
+              app: gateway
+      ports:
+        - protocol: TCP
+          port: 80
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: services-from-gateway-only
+  namespace: zerolog-app
+spec:
+  podSelector:
+    matchExpressions:
+      - key: app
+        operator: In
+        values: ["auth", "search", "alert", "report"]
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              app: gateway
+      ports:
+        - protocol: TCP
+          port: 8080
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: ml-from-alert-only
+  namespace: zerolog-app
+spec:
+  podSelector:
+    matchLabels:
+      app: ml
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector:
+            matchExpressions:
+              - key: app
+                operator: In
+                values: ["alert", "alert-writer"]
+      ports:
+        - protocol: TCP
+          port: 8000

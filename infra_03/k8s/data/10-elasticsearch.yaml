@@ -1,0 +1,127 @@
+# Elasticsearch 7.10.0-oss × 3 (노드마다 하나) — 02_DevSpec [구성요소와 버전] · 아키텍처 v7
+#   인증 기능이 없는 OSS판이라 클러스터 안에서만 닿게 한다(TH-12). LoadBalancer · Ingress를 만들지 않는다.
+#   이벤트를 넣는 것은 NiFi 적재, 읽는 것은 이벤트 검색 서비스 · Kibana다.
+#   볼륨: G-03 명세가 인용한 클라우드 사용계획서 v1.4 "ES 50GB × 3". 매일 종료 전 스냅샷을 S3에 둔다(G-10).
+apiVersion: v1
+kind: Service
+metadata:
+  name: elasticsearch-headless
+  namespace: zerolog-data
+spec:
+  clusterIP: None
+  publishNotReadyAddresses: true
+  selector:
+    app: elasticsearch
+  ports:
+    - { name: http, port: 9200 }
+    - { name: transport, port: 9300 }
+---
+# 클러스터 안 주소: http://elasticsearch.zerolog-data.svc.cluster.local:9200
+apiVersion: v1
+kind: Service
+metadata:
+  name: elasticsearch
+  namespace: zerolog-data
+spec:
+  selector:
+    app: elasticsearch
+  ports:
+    - { name: http, port: 9200, targetPort: 9200 }
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: elasticsearch
+  namespace: zerolog-data
+spec:
+  serviceName: elasticsearch-headless
+  replicas: 3
+  podManagementPolicy: Parallel # 셋이 같이 떠야 마스터를 뽑는다
+  selector:
+    matchLabels:
+      app: elasticsearch
+  template:
+    metadata:
+      labels:
+        app: elasticsearch
+    spec:
+      terminationGracePeriodSeconds: 60
+      securityContext:
+        fsGroup: 1000
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector:
+                  matchLabels:
+                    app: elasticsearch
+      initContainers:
+        # 여러 노드 모드에서는 시작 점검이 vm.max_map_count 262144 이상을 요구한다
+        - name: sysctl
+          image: public.ecr.aws/docker/library/busybox:1.36
+          command: ["sh", "-c", "sysctl -w vm.max_map_count=262144"]
+          securityContext:
+            privileged: true
+        # 새 EBS 볼륨은 root 소유라 ES(uid 1000)가 못 쓴다. fsGroup이 EBS CSI에서 적용되지 않아
+        # (2026-12-29 첫 AWS 기동: AccessDeniedException data/nodes) 시작 전에 주인을 바꾼다
+        - name: chown-data
+          image: public.ecr.aws/docker/library/busybox:1.36
+          command: ["sh", "-c", "chown -R 1000:1000 /usr/share/elasticsearch/data"]
+          volumeMounts:
+            - name: data
+              mountPath: /usr/share/elasticsearch/data
+      containers:
+        - name: elasticsearch
+          image: docker.elastic.co/elasticsearch/elasticsearch-oss:7.10.0
+          ports:
+            - { name: http, containerPort: 9200 }
+            - { name: transport, containerPort: 9300 }
+          env:
+            - name: node.name
+              valueFrom:
+                fieldRef:
+                  fieldPath: metadata.name
+            - name: cluster.name
+              value: "zerolog-es"
+            - name: discovery.seed_hosts
+              value: "elasticsearch-0.elasticsearch-headless,elasticsearch-1.elasticsearch-headless,elasticsearch-2.elasticsearch-headless"
+            - name: cluster.initial_master_nodes
+              value: "elasticsearch-0,elasticsearch-1,elasticsearch-2"
+            - name: network.host
+              value: "0.0.0.0"
+            # 종료 전 스냅샷(G-10)을 둘 경로. S3 저장소 플러그인 없이 파일로 떠서 스크립트가 S3로 올린다
+            - name: path.repo
+              value: "/usr/share/elasticsearch/snapshots"
+            - name: ES_JAVA_OPTS
+              value: "-Xms2g -Xmx2g"
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "4Gi"
+            limits:
+              memory: "4Gi"
+          readinessProbe:
+            httpGet:
+              path: /_cluster/health?local=true
+              port: 9200
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /usr/share/elasticsearch/data
+            - name: snapshots
+              mountPath: /usr/share/elasticsearch/snapshots
+      volumes:
+        - name: snapshots
+          emptyDir: {}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: gp3
+        resources:
+          requests:
+            storage: 50Gi

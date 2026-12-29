@@ -1,0 +1,74 @@
+# ML 서비스 — ml 브랜치 G-36 (FastAPI 8000, GET /health, POST /predict)
+#   모델 파일은 이미지에 없다(G36-T-005 협의 중). 그래서 시작 전에 S3에서 받아 온다:
+#   up.sh가 MODEL_S3_URI(예: s3://버킷/ml/model_bundle.joblib)를 주면 받고, 없으면 ML을 0개로 둔다.
+#   S3 권한은 노드 역할(백업 버킷 ml/ 아래 GetObject만, hop limit 2)에서 온다. MODEL_S3_URI 는 s3://zerolog-backup-ap-northeast-2/ml/... 여야 받는다.
+#   상태 검사는 exec — 계산 API 포트는 NetworkPolicy로 알림 서비스에만 열려 있다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: ml-service   # ml_service_url = http://ml-service:8000 (G-36 명세 136행)
+  namespace: zerolog-app
+spec:
+  selector:
+    app: ml
+  ports:
+    - name: http
+      port: 8000
+      targetPort: 8000
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ml
+  namespace: zerolog-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: ml
+  template:
+    metadata:
+      labels:
+        app: ml
+    spec:
+      initContainers:
+        - name: fetch-model
+          image: public.ecr.aws/aws-cli/aws-cli:2.27.50
+          command: ["sh", "-c", "aws s3 cp \"$MODEL_S3_URI\" /models/model_bundle.joblib"]
+          env:
+            - name: MODEL_S3_URI
+              value: __MODEL_S3_URI__
+            - name: AWS_REGION
+              value: ap-northeast-2
+          volumeMounts:
+            - name: models
+              mountPath: /models
+      # 같은 네임스페이스의 서비스(alert · auth …)마다 쿠버네티스가 넣는 ALERT_PORT=tcp://… 같은 변수를 끈다.
+      # 알림 서비스는 server.port를 ALERT_PORT로 읽어서, 끄지 않으면 기동이 멈춘다(2026-12-29 minikube 시험).
+      enableServiceLinks: false
+      containers:
+        - name: ml
+          image: __ECR__/zerolog/ml:__TAG__
+          ports:
+            - containerPort: 8000
+          env:
+            - name: MODEL_PATH
+              value: /app/models/model_bundle.joblib
+          volumeMounts:
+            - name: models
+              mountPath: /app/models
+              readOnly: true
+          readinessProbe:
+            exec:
+              command: ["python", "-c", "import urllib.request;urllib.request.urlopen('http://127.0.0.1:8000/health',timeout=2)"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 100m
+              memory: 512Mi
+            limits:
+              memory: 1Gi
+      volumes:
+        - name: models
+          emptyDir: {}

@@ -1,0 +1,71 @@
+# 데이터 계층 NetworkPolicy — 데이터 계층은 앱 계층(tier=app)과 데이터 계층 안에서만 받는다
+#   같은 네임스페이스(카프카 · NiFi · 탐지 작업 · ES 노드끼리 · 토픽 만들기 작업)는 모두 허용
+#   tier=app 네임스페이스 → PostgreSQL 5432 · ES 9200 · Redis 6379 · 카프카 안쪽 9092
+#   tier=ops 네임스페이스(백업 작업 G-10을 따로 띄우면 이 표시를 단다) → PostgreSQL · ES
+#   수집 NLB → 카프카 바깥 포트 5140~5142. ip 대상 NLB는 출발지가 NLB의 사설 IP(퍼블릭 서브넷)다.
+#     출발지 제한(대상 EC2 /32)은 NLB 보안 그룹(loadBalancerSourceRanges)이 맡는다.
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: default-deny-ingress
+  namespace: zerolog-data
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-same-namespace
+  namespace: zerolog-data
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - podSelector: {}
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: allow-from-app-tier
+  namespace: zerolog-data
+spec:
+  podSelector: {}
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              tier: app
+      ports:
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 9200 }
+        - { protocol: TCP, port: 6379 }
+        - { protocol: TCP, port: 9092 }
+    - from:
+        - namespaceSelector:
+            matchLabels:
+              tier: ops
+      ports:
+        - { protocol: TCP, port: 5432 }
+        - { protocol: TCP, port: 9200 }
+---
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: kafka-external-from-nlb
+  namespace: zerolog-data
+spec:
+  podSelector:
+    matchLabels:
+      app: kafka
+  policyTypes: ["Ingress"]
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.0.0.0/23
+      ports:
+        - { protocol: TCP, port: 5140 }
+        - { protocol: TCP, port: 5141 }
+        - { protocol: TCP, port: 5142 }

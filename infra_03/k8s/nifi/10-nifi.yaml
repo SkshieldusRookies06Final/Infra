@@ -1,0 +1,94 @@
+# NiFi 1대 — 정규화(raw → logs.normalized) · 적재(logs.normalized → ES)
+#   이미지: nifi/Dockerfile (기본 이미지 + PostgreSQL 드라이버). 단일 사용자 로그인(HTTPS 8443, 자체 인증서는 NiFi가 만든다).
+#   화면은 밖에 열지 않는다 — kubectl -n zerolog-data port-forward svc/nifi 8443:8443
+#   저장소(flowfile · content · provenance · database)는 gp3 볼륨. 클러스터는 매일 새로 뜨므로 흐름은 load_flows가 매일 올린다.
+apiVersion: v1
+kind: Service
+metadata:
+  name: nifi
+  namespace: zerolog-data
+  labels:
+    app: nifi
+spec:
+  selector:
+    app: nifi
+  ports:
+    - name: https
+      port: 8443
+      targetPort: 8443
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  name: nifi
+  namespace: zerolog-data
+spec:
+  serviceName: nifi
+  replicas: 1
+  selector:
+    matchLabels:
+      app: nifi
+  template:
+    metadata:
+      labels:
+        app: nifi
+    spec:
+      securityContext:
+        fsGroup: 1000
+      # 새 EBS 볼륨은 root 소유인데 fsGroup이 EBS CSI에서 적용되지 않는다(2026-12-29 ES에서 확인).
+      # 하위 폴더 넷을 미리 만들고 주인을 nifi(1000)로 바꾼다
+      initContainers:
+        - name: chown-repos
+          image: public.ecr.aws/docker/library/busybox:1.36
+          command: ["sh", "-c", "mkdir -p /repos/flowfile /repos/content /repos/provenance /repos/database && chown -R 1000:1000 /repos"]
+          volumeMounts:
+            - { name: repos, mountPath: /repos }
+      containers:
+        - name: nifi
+          image: __ECR__/zerolog/nifi:__TAG__
+          ports:
+            - containerPort: 8443
+          env:
+            - name: NIFI_WEB_HTTPS_PORT
+              value: "8443"
+            - name: NIFI_WEB_PROXY_HOST
+              value: "localhost:8443,nifi:8443,nifi.zerolog-data.svc.cluster.local:8443"
+            - name: NIFI_JVM_HEAP_INIT
+              value: 2g
+            - name: NIFI_JVM_HEAP_MAX
+              value: 2g
+            - name: SINGLE_USER_CREDENTIALS_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  name: nifi-secrets
+                  key: NIFI_USERNAME
+            - name: SINGLE_USER_CREDENTIALS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: nifi-secrets
+                  key: NIFI_PASSWORD
+          readinessProbe:
+            tcpSocket:
+              port: 8443
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          resources:
+            requests:
+              cpu: 500m
+              memory: 3Gi
+            limits:
+              memory: 4Gi
+          volumeMounts:
+            - { name: repos, mountPath: /opt/nifi/nifi-current/flowfile_repository, subPath: flowfile }
+            - { name: repos, mountPath: /opt/nifi/nifi-current/content_repository, subPath: content }
+            - { name: repos, mountPath: /opt/nifi/nifi-current/provenance_repository, subPath: provenance }
+            - { name: repos, mountPath: /opt/nifi/nifi-current/database_repository, subPath: database }
+  volumeClaimTemplates:
+    - metadata:
+        name: repos
+      spec:
+        accessModes: ["ReadWriteOnce"]
+        storageClassName: gp3
+        resources:
+          requests:
+            storage: 20Gi

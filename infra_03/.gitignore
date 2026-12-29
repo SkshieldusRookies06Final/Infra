@@ -1,0 +1,22 @@
+k8s/secrets.env
+k8s/images/images.env
+*.p12
+*.pem
+*.key
+keystore-password.txt
+terraform/**/.terraform/
+k8s/out/
+
+# 2026-12-29 올리기 전 추가 — 실행 결과물 · 상태 · 덤프는 올리지 않는다
+*.tfstate
+*.tfstate.*
+*.tfvars
+tfplan
+tfplan~
+*.tfplan
+*.log
+*.dump
+kubeconfig*
+# 루트에서 잘못 돌린 terraform init의 흔적(폴더 밖 실행)
+/.terraform/
+/.terraform.lock.hcl

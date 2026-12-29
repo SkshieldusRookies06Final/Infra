@@ -1,0 +1,377 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<title>인프라 배포 묶음 안내 — G-03 EKS</title>
+<style>
+  :root {
+    --ink: #1d2733; --muted: #5b6878; --line: #d8dee6; --soft: #f4f6f9;
+    --accent: #1f5fa8; --ok: #2d7a46; --warn: #a8601f; --bad: #a83232;
+    --mono: "Cascadia Code", Consolas, "D2Coding", monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; color: var(--ink); background: #fff;
+         font: 15px/1.65 "Pretendard", "Malgun Gothic", "Apple SD Gothic Neo", sans-serif; }
+  .wrap { display: grid; grid-template-columns: 220px minmax(0, 1fr); max-width: 1280px; margin: 0 auto; }
+  nav { position: sticky; top: 0; align-self: start; height: 100vh; overflow: auto;
+        padding: 32px 20px; border-right: 1px solid var(--line); font-size: 13.5px; }
+  nav b { display: block; margin-bottom: 12px; font-size: 13px; color: var(--muted); letter-spacing: .02em; }
+  nav a { display: block; padding: 5px 0; color: var(--ink); text-decoration: none; }
+  nav a:hover { color: var(--accent); }
+  main { padding: 36px 56px 80px; min-width: 0; }
+  h1 { font-size: 26px; margin: 0 0 6px; }
+  h2 { font-size: 19px; margin: 48px 0 12px; padding-top: 12px; border-top: 1px solid var(--line); }
+  h3 { font-size: 15.5px; margin: 24px 0 8px; }
+  p { margin: 8px 0; }
+  .sub { color: var(--muted); margin: 0 0 20px; }
+  table { border-collapse: collapse; width: 100%; margin: 10px 0 16px; font-size: 14px; }
+  th, td { border: 1px solid var(--line); padding: 7px 10px; text-align: left; vertical-align: top; }
+  th { background: var(--soft); font-weight: 600; white-space: nowrap; }
+  code { font-family: var(--mono); font-size: 12.8px; background: var(--soft); padding: 1px 5px; border-radius: 3px; }
+  pre { font-family: var(--mono); font-size: 12.8px; background: #1e252e; color: #e6edf3;
+        padding: 14px 16px; border-radius: 6px; overflow-x: auto; line-height: 1.55; margin: 8px 0 16px; }
+  pre .c { color: #8b98a8; }
+  .status { display: grid; grid-template-columns: repeat(3, 1fr); gap: 0; border: 1px solid var(--line); margin: 16px 0 8px; }
+  .status div { padding: 12px 16px; border-right: 1px solid var(--line); }
+  .status div:last-child { border-right: 0; }
+  .status strong { display: block; font-size: 13px; margin-bottom: 2px; }
+  .ok { color: var(--ok); } .warn { color: var(--warn); } .bad { color: var(--bad); }
+  .note { border-left: 3px solid var(--warn); background: #fbf6f0; padding: 10px 14px; margin: 12px 0; }
+  .note.info { border-color: var(--accent); background: #f0f5fb; }
+  ul { margin: 6px 0 12px; padding-left: 22px; }
+  li { margin: 3px 0; }
+  svg { display: block; width: 100%; height: auto; margin: 8px 0 4px; }
+  .cap { color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+  td.n { white-space: nowrap; font-family: var(--mono); font-size: 13px; }
+</style>
+</head>
+<body>
+<div class="wrap">
+<nav>
+  <b>인프라 배포 묶음</b>
+  <a href="#state">지금 상태</a>
+  <a href="#map">구성</a>
+  <a href="#folders">폴더</a>
+  <a href="#once">처음 한 번</a>
+  <a href="#morning">매일 아침</a>
+  <a href="#evening">매일 저녁</a>
+  <a href="#values">비밀 값 · 그날 값</a>
+  <a href="#first">첫 AWS 기동 때 볼 것</a>
+  <a href="#firstrun">첫 AWS 기동 결과</a>
+  <a href="#decided">정한 것</a>
+  <a href="#risk">감수한 위험</a>
+  <a href="#tested">시험한 것</a>
+  <a href="#g01">G-01과의 관계</a>
+  <a href="#handoff">인프라 파트에 넘길 일</a>
+  <a href="#others">다른 파트에 넘길 일</a>
+</nav>
+<main>
+
+<h1>인프라 배포 묶음 안내</h1>
+<p class="sub">G-03 EKS 뼈대 · 2026-12-29 · 폴더 <code>코드레포/인프라_배포/</code> · 기준: 02_DevSpec, G-03 · G-10 · G-11 · 02-2_Topics 명세, 아키텍처 v7, DFD v7</p>
+
+<p>AWS에 관제 시스템을 올리고 내리는 데 필요한 것을 한 폴더에 모았다. Terraform으로 클라우드 자원을 만들고, 스크립트 하나(<code>up.sh</code>)로 클러스터 안을 전부 올린다. 저녁에는 <code>down.sh</code> 하나로 백업하고 지운다.</p>
+
+<h2 id="state">지금 상태</h2>
+<div class="status">
+  <div><strong class="ok">로컬 확인 끝</strong>minikube에서 <code>up.sh</code> 3~11단계 전체 기동, 견본 한 건이 ES까지, NetworkPolicy 막힘 확인</div>
+  <div><strong class="warn">AWS 실행 안 함</strong><code>terraform apply</code>도 <code>up.sh</code>도 실제 계정에서는 한 번도 돌리지 않았다</div>
+  <div><strong class="warn">저장소에 안 올림</strong>infra 저장소에 커밋하지 않았다. 담당 브랜치와 정본을 먼저 정해야 한다</div>
+</div>
+<p>G-03의 시험 코드 4개(<code>test_ops_*</code>)는 아직 없다. 스토리 파일에 설계만 되어 있다.</p>
+
+<h2 id="map">구성</h2>
+<svg viewBox="0 0 1000 420" role="img" aria-label="구성도">
+  <defs>
+    <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+      <path d="M0,0 L10,5 L0,10 z" fill="#5b6878"/>
+    </marker>
+  </defs>
+  <style>
+    .box { fill: #fff; stroke: #9aa7b6; stroke-width: 1.2; }
+    .zone { fill: #f4f6f9; stroke: #d8dee6; }
+    .t { font: 13px "Malgun Gothic", sans-serif; fill: #1d2733; }
+    .s { font: 11.5px "Malgun Gothic", sans-serif; fill: #5b6878; }
+    .z { font: 12px "Malgun Gothic", sans-serif; fill: #5b6878; font-weight: 600; }
+    .ln { stroke: #5b6878; stroke-width: 1.3; fill: none; marker-end: url(#ar); }
+    .lb { fill: #eaf1fa; stroke: #1f5fa8; stroke-width: 1.2; }
+  </style>
+  <!-- 관제 대상 VPC -->
+  <rect class="zone" x="10" y="20" width="190" height="380" rx="6"/>
+  <text class="z" x="22" y="42">관제 대상 VPC 10.1/16</text>
+  <rect class="box" x="25" y="70" width="160" height="62" rx="4"/>
+  <text class="t" x="37" y="95">관제 대상 EC2</text>
+  <text class="s" x="37" y="114">수집 에이전트 · Juice Shop</text>
+  <rect class="box" x="25" y="170" width="160" height="50" rx="4"/>
+  <text class="t" x="37" y="200">Juice Shop ALB + WAF</text>
+  <text class="s" x="25" y="260">CloudTrail · WAF 로그 →</text>
+  <text class="s" x="25" y="276">CloudWatch Logs</text>
+
+  <!-- 관제 VPC -->
+  <rect class="zone" x="225" y="20" width="765" height="380" rx="6"/>
+  <text class="z" x="237" y="42">관제 VPC 10.0/16 · EKS 1.35 · 스팟 3대 (프라이빗 d) · NAT 인스턴스로 나간다</text>
+
+  <rect class="lb" x="240" y="70" width="120" height="50" rx="4"/>
+  <text class="t" x="252" y="92">수집 NLB</text>
+  <text class="s" x="252" y="109">5140~5142 TLS</text>
+  <rect class="lb" x="240" y="300" width="120" height="50" rx="4"/>
+  <text class="t" x="252" y="322">화면 ALB</text>
+  <text class="s" x="252" y="339">HTTPS · 팀 주소만</text>
+
+  <!-- data ns -->
+  <rect x="385" y="55" width="590" height="200" rx="5" fill="none" stroke="#c4ccd6" stroke-dasharray="4 3"/>
+  <text class="s" x="395" y="72">네임스페이스 zerolog-data</text>
+  <rect class="box" x="395" y="82" width="130" height="58" rx="4"/>
+  <text class="t" x="407" y="105">Kafka × 3</text>
+  <text class="s" x="407" y="123">KRaft · 토픽 8개</text>
+  <rect class="box" x="555" y="82" width="130" height="58" rx="4"/>
+  <text class="t" x="567" y="105">NiFi</text>
+  <text class="s" x="567" y="123">정규화 · 적재</text>
+  <rect class="box" x="715" y="82" width="120" height="58" rx="4"/>
+  <text class="t" x="727" y="105">ES × 3</text>
+  <text class="s" x="727" y="123">events-YYYY.MM.DD</text>
+  <rect class="box" x="555" y="170" width="130" height="58" rx="4"/>
+  <text class="t" x="567" y="193">PostgreSQL</text>
+  <text class="s" x="567" y="211">스키마 다섯</text>
+  <rect class="box" x="395" y="170" width="130" height="58" rx="4"/>
+  <text class="t" x="407" y="193">탐지 작업</text>
+  <text class="s" x="407" y="211">Spark · 지금 0개</text>
+  <rect class="box" x="715" y="170" width="120" height="58" rx="4"/>
+  <text class="t" x="727" y="198">Redis</text>
+  <rect class="box" x="855" y="82" width="110" height="58" rx="4"/>
+  <text class="t" x="865" y="105">NetworkPolicy</text>
+  <text class="s" x="865" y="123">기본 막음</text>
+
+  <!-- app ns -->
+  <rect x="385" y="272" width="590" height="115" rx="5" fill="none" stroke="#c4ccd6" stroke-dasharray="4 3"/>
+  <text class="s" x="395" y="289">네임스페이스 zerolog-app</text>
+  <rect class="box" x="395" y="300" width="110" height="50" rx="4"/>
+  <text class="t" x="407" y="330">게이트웨이 × 2</text>
+  <rect class="box" x="525" y="300" width="300" height="50" rx="4"/>
+  <text class="t" x="537" y="322">인증 · 검색 · 알림 · 보고(0개)</text>
+  <text class="s" x="537" y="339">게이트웨이에서만 받는다</text>
+  <rect class="box" x="845" y="300" width="120" height="50" rx="4"/>
+  <text class="t" x="857" y="322">알림 처리 작업</text>
+  <text class="s" x="857" y="339">· ML (지금 0개)</text>
+  <text class="s" x="395" y="372">화면(web) × 2 — ALB와 게이트웨이에서 받는다</text>
+
+  <path class="ln" d="M185,100 L240,95"/>
+  <path class="ln" d="M360,95 L395,105"/>
+  <path class="ln" d="M525,108 L555,108"/>
+  <path class="ln" d="M685,108 L715,108"/>
+  <path class="ln" d="M620,140 L620,170"/>
+  <path class="ln" d="M460,140 L460,170"/>
+  <path class="ln" d="M360,325 L395,325"/>
+  <path class="ln" d="M505,325 L525,325"/>
+</svg>
+<p class="cap">견본 한 건의 길: 에이전트 → 수집 NLB(TLS) → Kafka <code>logs.raw.*</code> → NiFi 정규화(PostgreSQL로 보강) → <code>logs.normalized</code> → NiFi 적재 → ES. 탐지 결과는 <code>alerts.new</code> → 알림 처리 작업 → PostgreSQL. 화면은 ALB → <code>/api</code>는 게이트웨이, 나머지는 화면.</p>
+
+<h2 id="folders">폴더</h2>
+<table>
+  <tr><th>경로</th><th>무엇</th><th>언제 쓰나</th></tr>
+  <tr><td><code>terraform/persistent/</code></td><td>화면 인증서(ACM) · 이미지 저장소(ECR 9개)</td><td>처음 한 번. 매일 지우지 않는다</td></tr>
+  <tr><td><code>terraform/daily/</code></td><td>VPC 둘 · NAT · EKS · 관제 대상 EC2 · Juice Shop ALB와 WAF · CloudTrail · 에이전트 권한</td><td>매일 아침 apply, 저녁 destroy</td></tr>
+  <tr><td><code>k8s/kafka/</code></td><td>브로커 3대 · 수집 NLB · 토픽 8개</td><td rowspan="5"><code>up.sh</code>가 순서대로 올린다</td></tr>
+  <tr><td><code>k8s/data/</code></td><td>PostgreSQL(초기화 파일 포함) · ES 3대 · Redis · 데이터 계층 정책</td></tr>
+  <tr><td><code>k8s/nifi/</code></td><td>NiFi 이미지(PG 드라이버 추가) · 흐름 두 개 · 흐름 올리기 Job · ES 색인 틀</td></tr>
+  <tr><td><code>k8s/spark/</code></td><td>탐지 작업 이미지(fat jar) · Deployment</td></tr>
+  <tr><td><code>k8s/app/</code></td><td>게이트웨이 · 화면 · 인증 · 검색 · 알림 · ML · 보고와 알림 처리 작업 자리 · Ingress · 앱 정책</td></tr>
+  <tr><td><code>k8s/images/build_images.sh</code></td><td>서비스 이미지 빌드(+ ECR 올리기)</td><td>코드가 바뀌었을 때. G-11 자동 배포가 생기면 그쪽이 맡는다</td></tr>
+  <tr><td><code>k8s/scripts/</code></td><td><code>up.sh</code> · <code>down.sh</code> · <code>install_lbc.sh</code> · <code>deploy_kafka.sh</code> · <code>make_kafka_certs.sh</code></td><td>매일</td></tr>
+  <tr><td><code>k8s/secrets.env.example</code></td><td>비밀 값과 그날 값 양식</td><td>복사해서 <code>secrets.env</code>로 쓴다. 복사본은 올리지 않는다</td></tr>
+</table>
+<p>자세한 설명은 폴더마다 README에 있다: <code>README.md</code>, <code>terraform/daily/README.md</code>, <code>k8s/README.md</code>, <code>k8s/kafka/README.md</code>, <code>k8s/data/postgres-init/README.md</code>.</p>
+
+<h2 id="once">처음 한 번</h2>
+<p>모두 <code>인프라_배포/</code>에서 친다. 인증서 둘은 한 번 만들어 팀 드라이브에 보관하고 다시 만들지 않는다. 다시 만들면 보내는 쪽이 고정한 Kafka 인증서도 바꿔야 한다.</p>
+<pre><span class="c"># 1. 인증서 둘 만들기 → 팀 드라이브에 보관</span>
+terraform/persistent/scripts/make_ui_cert.sh &lt;드라이브&gt;/ui-cert
+KAFKA_KEYSTORE_PASSWORD='12자 이상' k8s/scripts/make_kafka_certs.sh &lt;드라이브&gt;/kafka-certs
+
+<span class="c"># 2. 상시 자원: ACM 인증서 + ECR 9개</span>
+terraform -chdir=terraform/persistent init
+terraform -chdir=terraform/persistent apply -var ui_cert_dir=&lt;드라이브&gt;/ui-cert
+<span class="c">#    출력 ui_certificate_arn · ecr_registry → secrets.env 의 UI_CERT_ARN · ECR</span>
+
+<span class="c"># 3. 비밀 값 채우기</span>
+cp k8s/secrets.env.example k8s/secrets.env      <span class="c"># 값은 "비밀 값 · 그날 값" 표 참고</span>
+cp terraform/daily/terraform.tfvars.example terraform/daily/terraform.tfvars   <span class="c"># 팀 공인 IP(team_cidrs) — 저장소에 올리지 않는다</span>
+
+<span class="c"># 4. 이미지 빌드 · 올리기</span>
+PUSH=1 ECR=&lt;ecr_registry&gt; k8s/images/build_images.sh   <span class="c"># 태그가 k8s/images/images.env 에 적힌다</span></pre>
+<p><code>build_images.sh</code>는 작업 폴더를 건드리지 않는다. 브랜치 표에 적힌 원격 브랜치를 임시 폴더에 풀어서 빌드한다. 태그는 <code>git-&lt;짧은 sha&gt;</code>이고 ECR은 덮어쓰기를 막아 두었다. 고른 것만 빌드하려면 <code>build_images.sh gateway auth</code>처럼 이름을 준다. <code>DRY_RUN=1</code>은 명령만 찍는다.</p>
+
+<h2 id="morning">매일 아침 (09:30)</h2>
+<pre>terraform -chdir=terraform/daily init      <span class="c"># 처음 한 번</span>
+terraform -chdir=terraform/daily plan -out=tfplan
+terraform -chdir=terraform/daily apply tfplan
+k8s/scripts/up.sh                          <span class="c"># 끝나면 관제 화면 주소가 찍힌다</span></pre>
+
+<h3>up.sh가 하는 일</h3>
+<table>
+  <tr><th>단계</th><th>하는 일</th><th>멈추면 볼 곳</th></tr>
+  <tr><td class="n">1</td><td>kubeconfig 연결, 노드 준비 기다림</td><td>노드 그룹 · 스팟 용량</td></tr>
+  <tr><td class="n">2</td><td>LB 컨트롤러 3.6.3 설치 (권한은 노드 역할)</td><td><code>kube-system</code>의 컨트롤러 로그</td></tr>
+  <tr><td class="n">3</td><td>네임스페이스 · StorageClass <code>gp3</code></td><td></td></tr>
+  <tr><td class="n">4</td><td>시크릿 셋: <code>postgres-secrets</code> · <code>nifi-secrets</code> · <code>app-secrets</code></td><td><code>secrets.env</code> 빈 값 (시작할 때 검사한다)</td></tr>
+  <tr><td class="n">5</td><td>PostgreSQL(초기화 ConfigMap) · ES 3대 · Redis</td><td>EBS 볼륨 생성, ES 메모리</td></tr>
+  <tr><td class="n">6</td><td>Kafka: 수집 NLB 먼저 → NLB 주소를 받아 브로커 3대 → 토픽 8개</td><td>NLB 주소가 5분 안에 안 나오면 LB 컨트롤러</td></tr>
+  <tr><td class="n">7</td><td>NiFi → ES 색인 틀 · 흐름 두 개를 REST로 올림</td><td><code>job/nifi-load-flows</code> 로그</td></tr>
+  <tr><td class="n">8</td><td>탐지 작업 (기본 0개, <code>DETECT_REPLICAS</code>)</td><td>규칙 시드가 없으면 켜자마자 멈춘다</td></tr>
+  <tr><td class="n">9</td><td>데이터 계층 NetworkPolicy</td><td></td></tr>
+  <tr><td class="n">10</td><td>앱 계층. 알림 처리 작업은 <code>ALERT_WRITER_REPLICAS</code>(기본 0), ML은 <code>MODEL_S3_URI</code>가 비면 0개</td><td>ECR 받기, 파드 로그</td></tr>
+  <tr><td class="n">11</td><td>앱 NetworkPolicy · Ingress(ALB) → 주소 출력</td><td>ALB 주소가 5분 안에 안 나오면 LB 컨트롤러</td></tr>
+  <tr><td class="n">12</td><td>Redmine: <code>Redmine_AWS_전달/scripts/redmine/redmine.sh up</code>. S3의 최근 백업을 넣는다. 화면과 같은 인증서 · 팀 주소만으로 HTTPS ALB를 붙이고 주소를 찍는다(2026-12-29 결정, 끄려면 <code>REDMINE_LB=0</code>)</td><td>S3에 백업이 아직 없으면 <code>REDMINE_FROM=백업폴더 FROM=12</code>로 다시</td></tr>
+</table>
+<ul>
+  <li>중간에 멈추면 고친 뒤 <code>FROM=7 k8s/scripts/up.sh</code>처럼 그 단계부터 다시 돌린다.</li>
+  <li><code>RENDER_ONLY=1</code>은 클러스터에 손대지 않고 채운 매니페스트만 <code>k8s/out/</code>에 쓴다. 올리기 전에 무엇이 들어가는지 볼 때 쓴다.</li>
+  <li>Redmine은 12단계가 찍은 <code>https://k8s-redmine-…elb.amazonaws.com</code>으로 팀원이 각자 연다(팀 주소에서만, 처음 몇 분은 DNS 없음 · 503일 수 있다). 올리지 않으려면 <code>REDMINE=0</code>. 처음 한 번은 S3에 Redmine 백업이 없으므로 <code>REDMINE_FROM=../mid_20261223_1421_T004</code>처럼 가장 최근 백업 폴더를 준다(런북 형식 <code>redmine-files.tar.gz</code>도 받는다).</li>
+  <li>Kafka 주소는 매일 바뀐다. 6단계 끝에 보내는 쪽(관제 대상 EC2)에 넣을 <code>bootstrap.servers</code>가 찍힌다.</li>
+</ul>
+
+<h2 id="evening">매일 저녁 (17:20)</h2>
+<pre>BACKUP_SCRIPT=&lt;G-10 백업 스크립트&gt; k8s/scripts/down.sh</pre>
+<table>
+  <tr><th>단계</th><th>하는 일</th></tr>
+  <tr><td class="n">0</td><td>백업. 먼저 Redmine(<code>redmine.sh down</code>: DB 덤프 · 첨부 → <code>s3://zerolog-backup-ap-northeast-2/redmine/</code>, 그 뒤 네임스페이스 삭제), 다음 G-10 관제 데이터. 어느 쪽이든 실패하면 지우지 않고 멈춘다. 관제 데이터 백업만 건너뛰려면 <code>SKIP_BACKUP=1</code>, Redmine을 버리려면 <code>REDMINE=0</code></td></tr>
+  <tr><td class="n">1</td><td>Ingress와 LoadBalancer 서비스를 먼저 지운다. LB 컨트롤러가 만든 ALB · NLB는 Terraform이 모르므로, 먼저 안 지우면 남아서 과금되고 VPC 삭제도 막힌다</td></tr>
+  <tr><td class="n">2</td><td>로드밸런서가 실제로 사라질 때까지 기다린다</td></tr>
+  <tr><td class="n">3</td><td><code>terraform destroy</code> (<code>terraform/daily</code>만. 상시 폴더는 건드리지 않는다)</td></tr>
+  <tr><td class="n">4</td><td>남은 과금 자원이 0인지 확인한다</td></tr>
+</table>
+
+<h2 id="values">비밀 값 · 그날 값</h2>
+<p><code>k8s/secrets.env</code>에 적는다. 이 파일과 인증서는 <code>.gitignore</code>에 있고 팀 드라이브에만 둔다. 암호는 <code>openssl rand -base64 24</code>처럼 무작위로 만든다.</p>
+<table>
+  <tr><th>이름</th><th>무엇</th><th>들어가는 곳</th></tr>
+  <tr><td><code>POSTGRES_PASSWORD</code></td><td>PostgreSQL 관리 계정</td><td rowspan="2"><code>postgres-secrets</code></td></tr>
+  <tr><td><code>AUTH_ · DETECT_ · NIFI_ · ALERT_ · REPORT_ · ML_EXPORT_DB_PASSWORD</code></td><td>서비스 계정 여섯의 암호. 계정 이름은 <code>data/postgres-init/10_service_accounts.sh</code></td></tr>
+  <tr><td><code>JWT_SECRET</code></td><td>게이트웨이와 인증 서비스가 같이 쓴다. 32자 이상</td><td rowspan="2"><code>app-secrets</code></td></tr>
+  <tr><td><code>EMPLOYEE_KEY</code></td><td>가입할 때 넣는 사원 키(G-02)</td></tr>
+  <tr><td><code>NIFI_USERNAME</code> · <code>NIFI_PASSWORD</code></td><td>NiFi 화면 로그인. 암호 12자 이상</td><td><code>nifi-secrets</code></td></tr>
+  <tr><td><code>UI_CERT_ARN</code> · <code>ECR</code></td><td>상시 Terraform 출력</td><td>Ingress · 이미지 주소</td></tr>
+  <tr><td><code>TEAM_CIDRS</code></td><td>관제 화면에 들어올 수 있는 주소(쉼표로 여러 개)</td><td>Ingress</td></tr>
+  <tr><td><code>MODEL_S3_URI</code></td><td>ML 모델 파일 위치. 비우면 ML 0개</td><td>ML 파드</td></tr>
+  <tr><td><code>CERT_DIR</code></td><td><code>make_kafka_certs.sh</code>로 만든 폴더</td><td>시크릿 <code>kafka-tls</code></td></tr>
+</table>
+
+<h2 id="first">첫 AWS 기동 때 볼 것</h2>
+<p>로컬에서는 알 수 없어서 처음 돌릴 때 확인해야 하는 것이다.</p>
+<table>
+  <tr><th>확인</th><th>어떻게</th><th>안 되면</th></tr>
+  <tr><td>r8i-flex.xlarge가 2d에 있는지</td><td><code>terraform/daily/README.md</code>의 <code>describe-instance-type-offerings</code> 명령</td><td><code>spot_instance_types</code>에서 뺀다</td></tr>
+  <tr><td>옛 VPC(10.30)가 깨끗이 바뀌는지</td><td>같은 state 키라 첫 apply가 옛 VPC를 지운다. 옛 클러스터의 ALB · NLB가 남아 있으면 먼저 지운다</td><td>콘솔에서 남은 LB · ENI를 지운다</td></tr>
+  <tr><td>ALB · NLB가 생기는지</td><td>6 · 11단계가 주소를 찍는지</td><td>LB 컨트롤러 로그, 서브넷 태그</td></tr>
+  <tr><td>NAT로 이미지를 받는지</td><td>파드가 <code>ImagePullBackOff</code> 없이 뜨는지</td><td>NAT 인스턴스, 프라이빗 라우팅</td></tr>
+  <tr><td>NetworkPolicy가 막는지</td><td>게이트웨이가 아닌 파드에서 <code>auth:8080</code>을 부르면 막혀야 한다. 알림이 아닌 파드에서 ML을 부르면 막혀야 한다</td><td>vpc-cni 애드온의 <code>enableNetworkPolicy</code></td></tr>
+  <tr><td>ALB에서 게이트웨이로 들어오는지</td><td>관제 화면이 열리고 로그인이 되는지</td><td>정책의 ALB 대역(<code>10.0.0.0/23</code>)</td></tr>
+  <tr><td>보내는 쪽이 Kafka에 붙는지</td><td>관제 대상 EC2에서 TLS로 한 건 보내 ES에 보이는지</td><td>NLB 허용 주소(그날의 EC2 공인 IP), <code>kafka-ca.pem</code></td></tr>
+  <tr><td>스팟 3대에 다 올라가는지</td><td>Pending 파드가 없는지</td><td>요청 메모리 합 약 26GiB</td></tr>
+</table>
+
+<h2 id="firstrun">첫 AWS 기동 결과 (2026-12-29)</h2>
+<p>로컬 minikube에서는 디스크를 누구나 쓸 수 있고 메모리도 넉넉해서 보이지 않던 문제 넷이 나왔다. 모두 이 폴더에서 고쳤다.</p>
+<table>
+  <tr><th>증상</th><th>원인</th><th>고친 곳</th></tr>
+  <tr><td>노드 그룹 <code>NodeCreationFailure</code></td><td>NAT 인스턴스(t4g.nano)가 <code>dnf install</code>에서 메모리 부족으로 죽어 iptables가 안 깔림</td><td><code>nat.tf</code> 스왑 1GB</td></tr>
+  <tr><td>ES 3대 재시작 반복 (<code>AccessDeniedException</code>)</td><td>새 EBS 볼륨은 root 소유, <code>fsGroup</code>이 EBS CSI에서 적용 안 됨</td><td>ES · Kafka · NiFi에 시작 전 <code>chown</code></td></tr>
+  <tr><td>Juice Shop ALB 502</td><td>이미지가 uid 65532로 도는데 로그 폴더가 root 소유</td><td><code>target_ec2.tf</code>에 <code>chown 65532:65532</code></td></tr>
+  <tr><td>팀원이 Redmine에 못 들어감</td><td>로드밸런서 없음(12/23 결정)</td><td><code>up.sh</code> 12단계가 ALB를 붙임</td></tr>
+</table>
+<p>그날 확인한 것: 노드 3대, 죽은 파드 없음, 토픽 8개, 콘솔 · Redmine · Juice Shop 200, WAF 로그에 SQLi · XSS · Log4j 규칙이 Count로 남음(403 없음), G-04 수집 확인.</p>
+<ul>
+  <li>Kafka는 <code>zerolog-data</code> 네임스페이스에 있다.</li>
+  <li>Git Bash에서 <code>kubectl exec … -- /opt/...</code>는 앞에 <code>MSYS_NO_PATHCONV=1</code>을 붙인다.</li>
+  <li>같은 날 <code>target_ec2.tf</code> user_data를 바꾸고 apply하면 관제 대상 EC2가 새로 생겨 공인 IP가 바뀐다. 그때는 <code>FROM=6 up.sh</code>로 NLB 허용 주소를 다시 맞춘다.</li>
+  <li>탐지 규칙 테이블은 비어 있다. 규칙 시드가 스토리에서 나오면 <code>postgres-init</code>에 더한다.</li>
+</ul>
+
+<h2 id="decided">정한 것</h2>
+<table>
+  <tr><th>항목</th><th>정한 것</th><th>근거</th></tr>
+  <tr><td>권한</td><td>LB 컨트롤러 · EBS CSI 모두 IRSA 대신 노드 역할, IMDS hop limit 2</td><td>2026-12-28 팀장 결정</td></tr>
+  <tr><td>S3</td><td>노드 역할은 백업 버킷 <code>ml/</code> 아래 읽기(<code>GetObject</code>)만. tfstate와 다른 버킷은 못 만진다. 백업 · 복원은 운영자 PC 자격으로 돈다</td><td>2026-12-29 팀장 결정 · G-10 TH-14 (12/28의 S3 전체를 줄임)</td></tr>
+  <tr><td>NAT</td><td>NAT 게이트웨이 대신 t4g.nano 인스턴스(Amazon Linux 2023 + 스크립트)</td><td>2026-12-28 결정</td></tr>
+  <tr><td>서브넷</td><td>전부 /24</td><td>2026-12-28 결정</td></tr>
+  <tr><td>EKS API</td><td>전체 공개(지금처럼)</td><td>2026-12-28 결정</td></tr>
+  <tr><td>Kafka</td><td>안쪽 9092는 평문, 바깥은 TLS. NLB 한 대에 포트를 나눠 브로커마다 하나(5140~5142)</td><td>2026-12-28 결정 · 명세에 안쪽 암호화 요구가 없다</td></tr>
+  <tr><td>Kafka 인증서</td><td>한 번 만들어 팀 드라이브에 보관, 매일 시크릿만 다시 만든다</td><td>2026-12-28 결정</td></tr>
+  <tr><td>Ingress</td><td><code>/api</code> → 게이트웨이, 나머지 → 화면. HTTPS 443, 팀 주소만</td><td>TH-17</td></tr>
+  <tr><td>서비스 사이 접근</td><td>인증 · 검색 · 알림 · 보고는 게이트웨이에서만, ML은 알림에서만, 데이터 계층은 앱 계층과 자기 네임스페이스에서만</td><td>G-03 "서비스 사이 접근"</td></tr>
+  <tr><td>이미지 태그</td><td><code>git-&lt;짧은 sha&gt;</code>, ECR 덮어쓰기 금지</td><td>G-11 ADR-161</td></tr>
+  <tr><td>서비스 링크 변수</td><td>앱 파드 전부 <code>enableServiceLinks: false</code></td><td>2026-12-29 minikube 시험. <code>ALERT_PORT=tcp://…</code>가 들어가 알림 처리 작업이 기동하다 멈췄다</td></tr>
+  <tr><td>아직 0개</td><td>탐지 작업 · 알림 처리 작업 · ML · 보고 서비스</td><td>규칙 시드 · G-07a 커밋 · 모델 파일 · 보고 코드가 없다</td></tr>
+</table>
+
+<h2 id="risk">감수한 위험</h2>
+<p>알고 받아들인 것이다. 위협 모델에 같은 내용을 남긴다.</p>
+<table>
+  <tr><th>위험</th><th>뜻</th><th>줄여 둔 것</th><th>다시 볼 때</th></tr>
+  <tr><td>모든 파드가 노드 역할을 같이 쓴다</td><td>파드 하나가 뚫리면 IMDS로 노드 역할을 받아 LB 컨트롤러 권한(보안 그룹 · 로드밸런서 만들기와 고치기), EBS CSI 권한(볼륨 만들기 · 붙이기 · 지우기), ECR 읽기, ML 모델 읽기를 쓸 수 있다</td><td>S3는 모델 파일 읽기만 남겼다. 앱 파드는 NetworkPolicy로 받는 쪽이 막혀 있다</td><td>최종 발표 전에 EKS Pod Identity로 파드마다 나눌지 정한다</td></tr>
+  <tr><td>EKS API 주소 전체 공개</td><td>클러스터 API에 어디서나 닿는다. 들어가려면 IAM 인증이 있어야 한다</td><td>IAM 인증</td><td>팀 주소만 허용할지 정한다</td></tr>
+  <tr><td>NAT 인스턴스 한 대</td><td>그 인스턴스가 죽으면 노드가 밖으로 못 나간다(이미지 받기 · 모델 받기 · 보고 서비스의 외부 API)</td><td>매일 새로 만든다</td><td>장애 시험(G-26) 때 본다</td></tr>
+  <tr><td>Kafka 안쪽 평문</td><td>클러스터 안 9092는 암호화하지 않는다</td><td>9092는 데이터 계층과 앱 계층에서만 닿는다(NetworkPolicy). 바깥은 TLS</td><td>명세가 안쪽 암호화를 요구하면</td></tr>
+</table>
+
+<h2 id="tested">시험한 것</h2>
+<h3>로컬에서 확인함</h3>
+<ul>
+  <li><b>전체 기동 (minikube, 2026-12-29):</b> <code>up.sh</code> 3~11단계를 그대로 돌려 끝까지 갔다. 이미지 8개를 브랜치 표대로 빌드했다. 파드는 모두 Running.</li>
+  <li><b>견본 한 건:</b> <code>logs.raw.trail</code> → NiFi 정규화 → <code>logs.normalized</code> → ES <code>events-2026.12.29</code>. DLQ 0건.</li>
+  <li><b>게이트웨이:</b> 화면 200, 가입 201, 로그인 200, 토큰 없이 검색 401.</li>
+  <li><b>NetworkPolicy (Calico로 집행):</b> 라벨 없는 파드에서 앱 서비스로 가는 연결은 막히고, 게이트웨이 라벨 파드에서는 된다. 다른 네임스페이스에서 데이터 계층으로 가는 연결은 막힌다. 정책을 건 뒤에도 견본 흐름과 로그인은 그대로 된다.</li>
+  <li><b>알림 처리 작업 (로컬 G-07a 코드):</b> 새 알림 1건과 이력 1행을 <code>alert_service</code> 계정으로 저장했다. 잘못된 메시지는 DLQ로 갔다.</li>
+  <li><b>Kafka (minikube):</b> 브로커 3대, 바깥 TLS 1.3, 브로커마다 자기 포트만 열림, 평문 거절.</li>
+  <li><b>PostgreSQL 초기화:</b> 계정별로 되어야 할 일 9개, 막혀야 할 일 8개가 모두 맞았다.</li>
+  <li><b>오프라인 검사:</b> Terraform 두 폴더 <code>validate</code> · <code>fmt</code>, 스크립트 <code>bash -n</code>, 매니페스트 스키마 검사.</li>
+</ul>
+<p>로컬 시험에서는 메모리를 줄이고(PC 한도 16GB), 저장소를 minikube용으로 바꾸고, NLB · ALB 주소를 가짜로 넣었다. 모두 시험용 사본에서만 바꿨고 이 폴더의 파일은 원래대로다.</p>
+<h3>확인하지 못함</h3>
+<ul>
+  <li>2026-12-29 고친 NAT 스왑 · Juice Shop 폴더 권한 · Redmine ALB 자동 붙이기는 다음 기동에서 처음 돈다(그날은 손으로 같은 일을 했다).</li>
+  <li>VPC CNI가 정책을 Calico와 똑같이 집행하는지.</li>
+  <li>ML 파드(모델 없음), 탐지 작업(규칙 시드 없음), 검색 API(그 브랜치에 아직 없다).</li>
+</ul>
+
+<h2 id="g01">G-01과의 관계</h2>
+<div class="note">
+  <p>이 폴더는 <b>G-01을 대신하지 않는다.</b> G-01은 개발자 PC의 로컬 컴포즈이고, 이 폴더는 EKS용이다.</p>
+</div>
+<ul>
+  <li>G-06 · G-08이 로컬에서 시험하려면 backend 공용 컴포즈(<code>infra/docker-compose.yml</code>)에 Kafka · NiFi · ES · 규칙 테이블이 있어야 한다. 지금 <code>develop</code>에는 postgres · auth · web · gateway만 있다.</li>
+  <li>G-01 태스크의 수정 허용 경로는 infra 저장소(<code>modern-nifi/</code> · <code>SSOT/</code> · <code>modern-dev/</code>)인데, 운영 규칙 3절은 컴포즈와 DB 초기화를 backend에 둔다(ADR-154). 어느 쪽에 맞출지 정해야 한다.</li>
+  <li>이 폴더에서 G-01로 가져다 쓸 수 있는 것: DB 초기화 파일(문법 오류를 고친 판), NiFi 흐름 두 개와 올리는 스크립트, 토픽 8개 목록.</li>
+</ul>
+
+<h2 id="handoff">인프라 파트에 넘길 일</h2>
+<table>
+  <tr><th>할 일</th><th>스토리</th><th>비고</th></tr>
+  <tr><td>이 폴더와 담당 브랜치(<code>feature/G-03-onks-eks</code> · <code>feature/G-12-target-waf</code>) 가운데 정본을 정하고 infra 저장소에 올린다</td><td>G-03 · G-12</td><td>같은 파일을 새로 쓴 것이라 그대로 올리면 겹친다</td></tr>
+  <tr><td>AWS 첫 기동, 위 "첫 AWS 기동 때 볼 것" 확인</td><td>G-03</td><td>AWS 명령은 사람이 돌린다</td></tr>
+  <tr><td>시험 코드 4개: <code>test_ops_fresh_apply_brings_up_all</code> · <code>test_ops_stores_not_reachable_from_outside</code> · <code>test_ops_service_reachable_only_from_gateway</code> · <code>test_ops_destroy_leaves_nothing</code></td><td>G-03</td><td>스토리 파일에 설계만 있다. 어느 저장소에도 구현이 없다</td></tr>
+  <tr><td>G-01 로컬 컴포즈와 시험 2개</td><td>G-01</td><td>위 "G-01과의 관계"</td></tr>
+  <tr><td>백업 스크립트를 새 구성에 맞추고 <code>BACKUP_SCRIPT</code>로 넘긴다</td><td>G-10</td><td><code>feature/G-10-daily-cycle</code>에 있다</td></tr>
+  <tr><td>GitHub Actions OIDC 역할 · 자동 배포 · 무중단 확인</td><td>G-11a · b</td><td>그때까지 <code>build_images.sh</code>가 대신한다</td></tr>
+  <tr><td>Redmine 저장소(<code>redmine</code>)의 K3s · 별도 EKS(<code>terraform-eks</code>, 자체 WAF · CloudTrail) 스크립트를 쓰지 않게 정리. 백업은 <code>redmine.sh</code>로 하나로 모은다</td><td>—</td><td>12/17 · 12/23 결정(관제 EKS에 같이). LB는 12/29에 붙이기로 바꿈. 저장소의 <code>02_backup_redmine.sh</code>는 옛 SOC EC2에 SSH로 들어가는 방식이라 새 클러스터에서 동작하지 않는다</td></tr>
+  <tr><td><code>teardown_eks.sh</code>의 옛 이름 <code>kafka-0-nlb</code>, <code>zoose-target</code> 삭제, <code>bootstrap.sh</code>의 VPC 넘기는 부분 교체</td><td>G-03 · G-12</td><td>정리</td></tr>
+  <tr><td>위 "감수한 위험" 넷을 위협 모델과 G-03 ADR에 기록, G-03 명세 266행 · G03-T-002 · G-10 명세 · G10-T-001의 IRSA를 노드 역할로 고침</td><td>G-03 · G-10</td><td>12/28 · 12/29 결정이 아직 Document에 없다</td></tr>
+  <tr><td>문서 어긋남: G01-T-001 파일 이름 "토픽 7종"(나머지는 여덟), G-01 · G-03 명세의 테스트 이름 누락</td><td>G-01 · G-03</td><td>어느 쪽에 맞출지 담당이 정한다</td></tr>
+</table>
+
+<h2 id="others">다른 파트에 넘길 일</h2>
+<p>인프라가 아니라 각 파트의 코드가 와야 화면까지 이어지는 것이다.</p>
+<table>
+  <tr><th>할 일</th><th>누구</th><th>없으면</th></tr>
+  <tr><td>게이트웨이에 <code>/api/alerts/**</code> 경로</td><td>G-07 (G-08a 게이트웨이)</td><td>화면에서 알림을 못 부른다</td></tr>
+  <tr><td>알림 처리 작업(G-07a · b) 커밋 → 그 코드로 알림 이미지 빌드 → <code>ALERT_WRITER_REPLICAS=1</code></td><td>G-07a · b</td><td>탐지 결과가 DB에 안 쌓인다</td></tr>
+  <tr><td>검색 API</td><td>G-08a</td><td>검색이 404 (지금은 뼈대만)</td></tr>
+  <tr><td>탐지 규칙 시드 · 자산/GeoIP 시드</td><td>G-16 · G-17 · G-04c</td><td>탐지 작업이 켜자마자 멈춘다</td></tr>
+  <tr><td>ML 모델 파일을 S3에 두고 경로 알려 주기</td><td>G-36 (G36-T-005)</td><td>ML 0개, 확률 칸이 빈다</td></tr>
+  <tr><td>보내는 쪽 TLS 설정: <code>kafka-ca.pem</code> 고정, 주소 이름 검사 끔</td><td>G-04 · G-13 · G-24 · G-15</td><td>NLB 주소가 매일 바뀌어 이름 검사가 실패한다</td></tr>
+</table>
+
+</main>
+</div>
+</body>
+</html>

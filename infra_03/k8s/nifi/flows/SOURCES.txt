@@ -1,0 +1,3 @@
+normalize.json  backend origin/feature/G-04c-collect-cloudtrail f1e4ab1
+load.json       backend origin/feature/G-05a-load 642cc62
+events-template backend origin/feature/G-05a-load 642cc62

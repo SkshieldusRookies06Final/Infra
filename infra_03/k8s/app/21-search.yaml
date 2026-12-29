@@ -1,0 +1,61 @@
+# 이벤트 검색 서비스 — backend test/G08a-gateway (services/search). 지금은 뼈대뿐(API 미구현).
+apiVersion: v1
+kind: Service
+metadata:
+  name: search
+  namespace: zerolog-app
+spec:
+  selector:
+    app: search
+  ports:
+    - name: http
+      port: 8080
+      targetPort: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: search
+  namespace: zerolog-app
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: search
+  template:
+    metadata:
+      labels:
+        app: search
+    spec:
+      terminationGracePeriodSeconds: 30
+      # 같은 네임스페이스의 서비스(alert · auth …)마다 쿠버네티스가 넣는 ALERT_PORT=tcp://… 같은 변수를 끈다.
+      # 알림 서비스는 server.port를 ALERT_PORT로 읽어서, 끄지 않으면 기동이 멈춘다(2026-12-29 minikube 시험).
+      enableServiceLinks: false
+      containers:
+        - name: search
+          image: __ECR__/zerolog/search:__TAG__
+          ports:
+            - containerPort: 8080
+          env:
+            - name: ELASTICSEARCH_URL
+              value: http://elasticsearch.zerolog-data.svc.cluster.local:9200
+            - name: JAVA_TOOL_OPTIONS
+              value: "-XX:MaxRAMPercentage=75"
+          readinessProbe:
+            httpGet:
+              path: /actuator/health/readiness
+              port: 8080
+            initialDelaySeconds: 20
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /actuator/health/liveness
+              port: 8080
+            initialDelaySeconds: 90
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 384Mi
+            limits:
+              memory: 512Mi
