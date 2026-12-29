@@ -19,8 +19,8 @@ done
 
 psql -v ON_ERROR_STOP=1 \
   --username "${POSTGRES_USER}" \
-  --dbname "${POSTGRES_DB}" \
-  -v db_name="${POSTGRES_DB}" \
+  --dbname "${POSTGRES_DB:-$POSTGRES_USER}" \
+  -v db_name="${POSTGRES_DB:-$POSTGRES_USER}" \
   -v auth_pw="${AUTH_DB_PASSWORD}" \
   -v detect_pw="${DETECT_DB_PASSWORD}" \
   -v nifi_pw="${NIFI_DB_PASSWORD}" \

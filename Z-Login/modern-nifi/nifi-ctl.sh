@@ -227,7 +227,7 @@ case "${1:-}" in
     echo "[1/3] Starting data tier (${ES_IMAGE}, ${KIBANA_IMAGE}, ${KAFKA_IMAGE}, ${POSTGRES_IMAGE}, ${REDIS_IMAGE})..."
     compose_cmd -f "$DIR/data/nerdctl-compose.yml" up -d
     sleep 20
-    for t in "${KAFKA_RAW_TRAIL_TOPIC}" "${KAFKA_RAW_WAF_TOPIC}" "${KAFKA_RAW_JUICE_TOPIC}" "${KAFKA_NORMALIZED_TOPIC}" "${KAFKA_ALERTS_TOPIC}" "${KAFKA_DLQ_PRE_TOPIC}" "${KAFKA_DLQ_POST_TOPIC}"; do
+    for t in "${KAFKA_RAW_TRAIL_TOPIC}" "${KAFKA_RAW_WAF_TOPIC}" "${KAFKA_RAW_JUICE_TOPIC}" "${KAFKA_NORMALIZED_TOPIC}" "${KAFKA_ALERTS_TOPIC}" "${KAFKA_DLQ_PRE_TOPIC}" "${KAFKA_DLQ_POST_TOPIC}" "${KAFKA_RULES_CHANGED_TOPIC:-rules.changed}"; do
       nerdctl exec nifi-kafka /opt/kafka/bin/kafka-topics.sh --bootstrap-server localhost:9092 --create --if-not-exists --topic "$t" --partitions 3 --replication-factor 1 --config retention.ms=86400000 >/dev/null 2>&1 || true
     done
     echo "[2/3] Starting app tier (${NIFI_IMAGE}, ${SPARK_IMAGE}, ${CONTROL_PLANE_IMAGE})..."

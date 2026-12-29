@@ -78,7 +78,7 @@ ALTER ROLE report_service SET search_path TO report;
 GRANT USAGE ON SCHEMA auth TO auth_service;
 GRANT SELECT, INSERT ON TABLE auth.users TO auth_service;
 GRANT UPDATE (fail_count, locked_until) ON TABLE auth.users TO auth_service;
-GRANT SELECT, INSERT, UPDATE ON TABLE auth.employee_key, auth.signup_attempts TO auth_service;, auth.login_unknown_attempts TO auth_service;
+GRANT SELECT, INSERT, UPDATE ON TABLE auth.employee_key, auth.signup_attempts, auth.login_unknown_attempts TO auth_service;
 GRANT INSERT ON TABLE auth.auth_audit TO auth_service;
 GRANT SELECT (id) ON TABLE auth.auth_audit TO auth_service;
 GRANT USAGE ON SEQUENCE auth.users_id_seq, auth.auth_audit_id_seq TO auth_service;

@@ -137,7 +137,7 @@
           "Kafka Connection Service": "9a1f2b3c-4d5e-6f70-8192-a3b4c5d6e7f8",
           "Group ID": "zerolog-nifi-normalizer",
           "Topic Format": "names",
-          "Topics": "logs.raw.trail,logs.raw.waf,logs.raw.juice,logs.raw.cloudwatch,waf-logs,apms-logs",
+          "Topics": "logs.raw.trail,logs.raw.waf,logs.raw.juice",
           "auto.offset.reset": "earliest",
           "Commit Offsets": "true",
           "Processing Strategy": "FLOW_FILE"
@@ -174,7 +174,7 @@
           "y": 340.0
         },
         "properties": {
-          "log_type": "${kafka.topic:equals('logs.raw.trail'):ifElse('cloudtrail', ${kafka.topic:equals('logs.raw.waf'):or(${kafka.topic:equals('waf-logs')}):ifElse('waf', 'fluent')})}"
+          "log_type": "${kafka.topic:equals('logs.raw.trail'):ifElse('cloudtrail', ${kafka.topic:equals('logs.raw.waf'):ifElse('aws_waf', 'web')})}"
         },
         "schedulingPeriod": "0 sec",
         "schedulingStrategy": "TIMER_DRIVEN",
@@ -209,7 +209,7 @@
         },
         "properties": {
           "Routing Strategy": "Route to Property name",
-          "waf": "${log_type:equals('waf')}",
+          "waf": "${log_type:equals('aws_waf')}",
           "cloudtrail": "${log_type:equals('cloudtrail')}",
           "fluent": "${log_type:equals('fluent'):or(${log_type:equals('web')})}"
         },

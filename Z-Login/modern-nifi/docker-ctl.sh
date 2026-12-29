@@ -89,8 +89,8 @@ dc() {
 }
 
 create_topics() {
-  echo "[Kafka] Ensuring 7 G-01 topics..."
-  for t in "${KAFKA_RAW_TRAIL_TOPIC}" "${KAFKA_RAW_WAF_TOPIC}" "${KAFKA_RAW_JUICE_TOPIC}" "${KAFKA_NORMALIZED_TOPIC}" "${KAFKA_ALERTS_TOPIC}" "${KAFKA_DLQ_PRE_TOPIC}" "${KAFKA_DLQ_POST_TOPIC}"; do
+  echo "[Kafka] Ensuring 8 G-01 topics..."
+  for t in "${KAFKA_RAW_TRAIL_TOPIC}" "${KAFKA_RAW_WAF_TOPIC}" "${KAFKA_RAW_JUICE_TOPIC}" "${KAFKA_NORMALIZED_TOPIC}" "${KAFKA_ALERTS_TOPIC}" "${KAFKA_DLQ_PRE_TOPIC}" "${KAFKA_DLQ_POST_TOPIC}" "${KAFKA_RULES_CHANGED_TOPIC:-rules.changed}"; do
     docker exec nifi-kafka /opt/kafka/bin/kafka-topics.sh \
       --bootstrap-server localhost:9092 --create --if-not-exists \
       --topic "$t" --partitions 3 --replication-factor 1 \
