@@ -32,7 +32,7 @@ cd "$INFRA" && aws eks update-kubeconfig --region "$AWS_REGION" --name "$CLUSTER
 | 때 | 순서 | 누가 | 할 일 | 넘어가도 되는 때 |
 |---|---|---|---|---|
 | 17:10 | 1 | G-10 담당 | 수집기를 멈춘다 | `collector-agent: inactive` |
-| 17:15 | 2 | G-10 담당 | 운영자에게 종료해도 된다고 알린다 | 운영자가 확인했다 |
+| 17:15 | 2 | G-10 담당 | 운영자에게 종료해도 된다고 알리고 아래 3의 명령을 함께 보낸다 | 운영자가 그 명령으로 돌리겠다고 답했다 |
 | 17:20 | 3 | 인프라 운영자 | 백업하고 지운다 | `[OK] 백업 완료`가 나오고 `과금 자원 0`으로 끝난다 |
 | 끝난 뒤 | 4 | G-10 담당 | 백업을 확인한다 | 백업 시각이 오늘이고 건수가 0이 아니다 |
 | 끝난 뒤 | 5 | G-10 담당 | 사본을 만든다(선택) | 암호를 풀어 파일 목록이 나온다 |
@@ -47,13 +47,15 @@ Fluent Bit(G-24)을 설치한 날은 그것도 멈춘다. 멈추지 않으면 �
 ```bash
 BACKUP_SCRIPT="$INFRA/scripts/backup/02_backup_before_teardown.sh" bash "$INFRA_03/k8s/scripts/down.sh"
 ```
+`SKIP_BACKUP=1`이나 `terraform destroy`를 바로 쓰면 백업 없이 지워진다. 쓰지 않는다.
 백업이 실패하면 환경을 지우지 않고 멈춘다. 이때 Redmine은 이미 백업하고 내려간 상태다. 원인을 고친 뒤 같은 명령을 다시 돌린다.
 
 **4. 백업 확인**
 ```bash
 aws s3 cp "s3://$BACKUP_BUCKET/snapshots/latest.json" - | grep -E 'backup_id|es_doc_count|pg_alert_count'
 ```
-`backup_id`는 UTC다. 한국 시각 17:20이면 `T0820…`이다.
+`backup_id`는 UTC다. 한국 시각 17:20이면 `T0820…`이다. 그보다 이르면 오늘 저녁 백업이 없는 것이다.
+이미 `terraform destroy`가 돌고 있으면 끊지 않는다. 지워진 것은 돌아오지 않고 남은 자원에 요금이 나온다.
 
 **5. 암호화한 사본** — 원본 로그와 계정 정보가 들어 있다. 암호화하지 않은 채로 올리지 않는다.
 ```bash
