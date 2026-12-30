@@ -38,6 +38,8 @@ elif "get-web-acl-for-resource" in line:
              managed("common", "None" if bad == "managed_block" else "Count"), managed("sqli"), managed("known-bad")]
     if bad == "extra_block":
         rules.append(rule("geo-block", kind="GeoMatchStatement"))
+    if bad == "no_block":
+        rules.pop(0)
     if bad == "two_managed":
         rules.pop()
     acl = {"Name": "Login-acl", "DefaultAction": {"Block" if bad == "default_block" else "Allow": {}}, "Rules": rules}
@@ -51,7 +53,7 @@ export PATH="${T}/bin:${PATH}" WAF_LOG_ARRIVE_SECONDS=1 SLEEP=1
 BAD=0
 run() { bash "${HERE}/test_ops_target_waf.sh" > "${T}/out" 2>&1; }
 if run; then echo "PASS 정상이면 통과"; else echo "FAIL 정상인데 실패"; cat "${T}/out"; BAD=1; fi
-for b in no_alb no_acl default_block managed_block two_managed name kind extra_block no_log two_logs blocked; do
+for b in no_alb no_acl default_block managed_block two_managed name kind extra_block no_block no_log two_logs blocked; do
   if BREAK="${b}" run; then echo "FAIL 잡지 못함: ${b}"; BAD=1; else echo "PASS 잡아냄: ${b}"; fi
 done
 if CODE=502 run; then echo "FAIL 잡지 못함: 응답 502"; BAD=1; else echo "PASS 잡아냄: 응답 502"; fi
