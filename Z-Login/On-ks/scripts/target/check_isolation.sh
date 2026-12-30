@@ -7,6 +7,11 @@ NAME="${1:-zerolog-juice-shop}"
 LOG_DIR="/var/log/juice-shop"
 IMDS="http://169.254.169.254"
 BAD=0
+# 다른 곳에서 돌리면 "없음"이 통과로 보일 수 있어 먼저 멈춘다.
+stop() { echo "[중단] $1"; exit 2; }
+[ "$(id -u)" = 0 ] || stop "root로 돌린다: sudo bash $0"
+command -v docker >/dev/null || stop "docker가 없다. 관제 대상 EC2(zerolog-target-ec2) 안에서 돌린다. 지금: $(hostname)"
+docker inspect "${NAME}" >/dev/null 2>&1 || stop "컨테이너가 없다: ${NAME}"
 check() { if [ "$2" = "$3" ]; then echo "PASS $1"; else echo "FAIL $1: $2 (기대: $3)"; BAD=1; fi; }
 get() { docker inspect -f "$1" "${NAME}"; }
 
