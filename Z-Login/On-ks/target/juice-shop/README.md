@@ -37,8 +37,8 @@ aws logs describe-log-groups --log-group-name-prefix aws-waf-logs-soc --query 'l
 | G12-T-002 | `test_ops_target_webacl_blocks_only_blocklist` | 12-30 통과. 관리형 3개 세기, 차단은 `soc-blocklist` 하나 |
 | G12-T-002 | `test_ops_target_request_is_logged` | 12-30 통과. 응답 200, 통과 기록 1건이 19초에 도착(기준 180초) |
 | G12-T-001 | `check_isolation.sh` | 12-30 11개 통과 |
-| G12-T-002 | 저녁 종료 뒤 ALB · 웹 ACL · 로그 그룹 0 | 아직 |
-| G12-T-002 | 차단 목록에 넣은 주소가 403을 받는다 | 아직. 떠 있는 차단 목록을 바꿔야 해서 팀과 때를 맞춘다 |
+| G12-T-002 | 저녁 종료 뒤 ALB · 웹 ACL · 로그 그룹 0 | 12-30 통과. 셋 다 0 |
+| G12-T-002 | 차단 목록에 넣은 주소가 403을 받는다 | 아직. 01-04에 본다. 떠 있는 차단 목록을 바꿔야 해서 팀과 때를 맞춘다 |
 
 ## 남은 위험
 - 컨테이너가 호스트를 벗어나는 경우는 막지 못한다.
