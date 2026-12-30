@@ -6,9 +6,8 @@
 
 | 때 | 하는 일 |
 |---|---|
-| 처음 한 번 | `terraform/backup-s3`를 적용해 버킷을 만든다. 매일 지우는 묶음과 상태 파일이 다르다 |
-| 17:20 | ① 관제 대상 EC2의 수집 에이전트 · Fluent Bit을 멈춘다 ② `BACKUP_SCRIPT=<저장소>/scripts/backup/02_backup_before_teardown.sh infra_03/k8s/scripts/down.sh` |
-| 09:30 | ① `terraform apply` ② `up.sh`(탐지 · 알림 저장 0개가 기본값) ③ `bash scripts/restore/04_restore_from_zero.sh` ④ 수집 에이전트를 켠다 |
+| 17:20 | ① 관제 대상 EC2의 수집 에이전트 · Fluent Bit을 멈춘다 ② `BACKUP_SCRIPT=<저장소>/scripts/backup/02_backup_before_teardown.sh infra_03/k8s/scripts/down.sh` ③ `s3_daily.py copy` → `s3_daily.py delete`(백업 버킷은 운영 시간에만 둔다 — ADR-183) |
+| 09:30 | ① `terraform/backup-s3`를 적용하고 `s3_daily.py up` ② `terraform apply` ③ `up.sh`(탐지 · 알림 저장 0개가 기본값) ④ `bash scripts/restore/04_restore_from_zero.sh` ⑤ 수집 에이전트를 켠다 |
 
 - 백업이 실패하면 `down.sh`가 환경을 지우지 않는다. `latest.json`도 어제 것이 남는다.
 - 복원한 건수가 다르면 관제 화면 Ingress를 내리고 탐지 · 알림 저장을 시작하지 않는다.
@@ -22,5 +21,6 @@
 ```bash
 bash scripts/backup/test_ops_backup_failure_keeps_environment.sh   # down.sh가 다른 곳이면 DOWN_SH=<경로>
 bash scripts/restore/test_ops_restore_gate.sh
+python3 scripts/backup/test_s3_daily.py
 bash scripts/verify/test_ops_open_alerts_continue_after_restore.sh
 ```

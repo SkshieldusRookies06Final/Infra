@@ -11,6 +11,7 @@
 | 태스크 | 시험(2026-12-30 · `bd8a2fe`) | AWS 확인 |
 |---|---|---|
 | G10-T-001 백업 | 27개 통과 | 백업 예행 2회 성공. 정식 종료 백업은 아직(12-30은 하지 못했다) |
+| G10-T-001 S3 내리기 · 올리기(`s3_daily.py`) | 13개 통과 | 12-30 밤에 같은 방식의 도구로 받아 대조하고 버킷을 지웠다. 다시 만들어 올리는 것은 01-04 |
 | G10-T-002 복원 | 25개 통과 | 아직. 실제 백업을 PC에 복원하는 예행은 통과(12-30) |
 | G10-T-003 알림 이어짐 | 13개 통과 | 시험 알림 4건이 백업에 들어 있다. 복원 뒤 확인은 01-04 |
 
@@ -21,6 +22,7 @@
 export INFRA_03=<infra_03 폴더>
 DOWN_SH="$INFRA_03/k8s/scripts/down.sh" bash scripts/backup/test_ops_backup_failure_keeps_environment.sh
 bash scripts/restore/test_ops_restore_gate.sh
+python3 scripts/backup/test_s3_daily.py
 bash scripts/verify/test_ops_open_alerts_continue_after_restore.sh
 ```
 
@@ -46,7 +48,7 @@ bash scripts/verify/test_ops_open_alerts_continue_after_restore.sh
 | `fix_sequences.sql`을 뺀다 | 통과한다. 덤프가 번호를 되돌려 차이가 나지 않는다 |
 
 ## 백업이 생기는 곳
-PC에는 남지 않는다. 작업용 임시 폴더는 끝나면 지운다.
+백업 스크립트는 S3에만 쓴다. 운영 시간이 끝나면 `s3_daily.py`로 PC의 `~/zerolog-s3-keep`에 받고 S3에서는 지운다(ADR-183). 아래는 운영 시간의 모습이다.
 
 ```
 s3://zerolog-backup-ap-northeast-2/snapshots/
@@ -72,11 +74,13 @@ aws s3 cp s3://zerolog-backup-ap-northeast-2/snapshots/latest.json - | grep -E '
 | 12-30 16:57 | 종료 전에 PC로 받은 사본을 백업 형식으로 바꿔 올림 | `20261230T075717Z` | 51,811 | 4 | 성공. 다시 받아 대조했다. 복원은 아직 |
 | 12-30 17:20 | 정식 백업 · 종료 | 없음 | | | S3에 정식 백업이 없는 채 삭제가 시작됐다. 종료에 쓴 명령을 확인한다 |
 | 12-30 저녁 | 복원 예행(PC의 PostgreSQL 17 · Elasticsearch 7.10) | `20261230T075717Z` | 51,811 | 4 | 성공(21초). 건수와 알림 4건의 상태가 같다. EKS에서는 아직 |
+| 12-30 밤 | 버킷의 파일 19개(26.3MB)를 PC로 받아 대조하고 버킷 삭제 | 3개 모두 | | | 성공. 이전 판까지 21개를 지웠다 |
+| 01-04 아침 | 버킷을 다시 만들고 사본 올리기 | | | | |
 | 01-04 아침 | 복원 · 건수 대조 | `20261230T075717Z` | | | |
 | 01-04 아침 | `verify_open_alerts_continuity.sh check` | `20261230T075717Z` | | | |
 | 01-04 저녁 | 정식 백업 · 종료 | | | | |
 
-12-31 ~ 01-03은 운영하지 않는다. 01-04 아침에는 `latest.json`(12-30 14:20)이 아니라 위의 사본으로 복원한다.
+12-31 ~ 01-03은 운영하지 않는다. 01-04 아침에는 `latest.json`(12-30 14:20)이 아니라 위의 사본으로 복원한다. 먼저 [하루 운영 절차](RUNBOOK.md#아침-기동)의 아침 2로 버킷을 되살린다.
 ```bash
 MANIFEST_KEY=snapshots/20261230T075717Z/backup_manifest.json ALERT_WRITER_REPLICAS=0 bash scripts/restore/04_restore_from_zero.sh
 bash scripts/verify/verify_open_alerts_continuity.sh check
@@ -84,6 +88,7 @@ bash scripts/verify/verify_open_alerts_continuity.sh check
 
 ## 끝났다고 말할 수 있는 때
 - [ ] 정식 종료 백업이 성공하고 환경이 지워졌다(T-001)
+- [ ] 저녁에 S3를 내리고 다음 운영일 아침에 사본을 올렸다(T-001)
 - [ ] 다음 운영일에 복원한 건수가 백업과 같다(T-002)
 - [ ] 복원 뒤 시험 알림 4건이 그대로다(T-003)
 - [ ] 알림 저장 이미지가 배포된 뒤 새 이벤트 1건이 NEW 알림이 된다(T-003)
