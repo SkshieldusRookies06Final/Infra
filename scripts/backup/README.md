@@ -1,0 +1,24 @@
+# G-10 백업과 복원
+
+기동과 종료는 `infra_03/k8s/scripts/`의 `up.sh` · `down.sh`(G-03)가 한다. 이 스토리는 그 사이에 끼우는 백업과 복원만 맡는다.
+
+| 때 | 하는 일 |
+|---|---|
+| 처음 한 번 | `terraform/backup-s3`를 적용해 버킷을 만든다. 매일 지우는 묶음과 상태 파일이 다르다 |
+| 17:20 | ① 관제 대상 EC2의 수집 에이전트 · Fluent Bit을 멈춘다 ② `BACKUP_SCRIPT=<저장소>/scripts/backup/02_backup_before_teardown.sh infra_03/k8s/scripts/down.sh` |
+| 09:30 | ① `terraform apply` ② `up.sh`(탐지 · 알림 저장 0개가 기본값) ③ `bash scripts/restore/04_restore_from_zero.sh` ④ 수집 에이전트를 켠다 |
+
+- 백업이 실패하면 `down.sh`가 환경을 지우지 않는다. `latest.json`도 어제 것이 남는다.
+- 복원한 건수가 다르면 관제 화면 Ingress를 내리고 탐지 · 알림 저장을 시작하지 않는다.
+- 첫날은 백업이 없으므로 `FIRST_RUN=1`을 붙인다.
+- 알림 처리 작업의 이미지가 나오기 전에는 `ALERT_WRITER_REPLICAS=0`을 붙인다.
+- Redmine은 `down.sh`가 `redmine.sh`로 따로 백업한다.
+- 덤프에 행이 있는 테이블은 백업한 내용으로 바뀐다. 오늘 초기화 파일에 더한 탐지 규칙은 복원 뒤에 다시 넣어야 한다.
+
+## 시험
+가짜 `aws` · `kubectl`로 돌린다. 실제 계정에 닿지 않는다.
+```bash
+bash scripts/backup/test_ops_backup_failure_keeps_environment.sh   # down.sh가 다른 곳이면 DOWN_SH=<경로>
+bash scripts/restore/test_ops_restore_gate.sh
+bash scripts/verify/test_ops_open_alerts_continue_after_restore.sh
+```

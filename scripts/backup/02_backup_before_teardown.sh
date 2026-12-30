@@ -1,186 +1,112 @@
 #!/usr/bin/env bash
+# 종료 전 백업 — 관제 PostgreSQL과 Elasticsearch를 S3에 올린다. Redmine은 넣지 않는다(infra_03의 down.sh가 따로 한다).
+#
+#   infra_03/k8s/scripts/down.sh가 부른다:  BACKUP_SCRIPT=<이 파일> down.sh
+#   이 스크립트가 0이 아닌 값으로 끝나면 down.sh는 환경을 지우지 않는다.
+#
+# 순서: 버킷 확인 → 유입이 멈추고 큐가 비었는지 확인 → PostgreSQL → Elasticsearch → 업로드 · 대조 → latest.json
+# latest.json은 맨 끝에 바꾼다. 중간에 실패하면 아침 복원은 어제 백업을 본다.
+#
+#   SKIP_DRAIN=1        유입 · 지연 확인을 건너뛴다(남은 로그가 사라질 수 있다)
+#   ALLOW_NIFI_QUEUE=1  NiFi 큐에 남은 것이 있어도 진행한다(남은 것은 클러스터와 함께 사라진다)
 set -euo pipefail
+export MSYS_NO_PATHCONV=1 # Git Bash가 /opt/... 같은 파드 안 경로를 바꾸지 않게 한다
+umask 077
 
+HERE="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REGION="${AWS_REGION:-ap-northeast-2}"
 BACKUP_BUCKET="${BACKUP_BUCKET:-zerolog-backup-ap-northeast-2}"
-NAMESPACE="${ZEROLOG_NAMESPACE:-zerolog}"
-ES_POD="${ES_POD:-elasticsearch-0}"
-PG_POD="${PG_POD:-postgres-0}"
+NS="${DATA_NS:-zerolog-data}"
 PG_USER="${PG_USER:-zerolog}"
 PG_DB="${PG_DB:-zerolog}"
+ES_LOCAL_PORT="${ES_LOCAL_PORT:-19200}"
+DRAIN_TRIES="${DRAIN_TRIES:-20}"
+DRAIN_SLEEP="${DRAIN_SLEEP:-15}"
+PY="$(command -v python3 || command -v python)"
 TS="$(date -u +%Y%m%dT%H%M%SZ)"
-INFRA_ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
-WORK_DIR="$(mktemp -d "/tmp/zerolog_backup_${TS}_XXXXXX")"
-SNAP_PREFIX="snapshots/${TS}"
+PREFIX="snapshots/${TS}"
 
-cleanup() {
-  rm -rf "${WORK_DIR}"
-}
+fail() { echo "[ERROR][BACKUP_ABORT] $*" >&2; exit 1; }
+
+WORK="$(mktemp -d)"
+PF=""
+cleanup() { [ -z "${PF}" ] || kill "${PF}" 2>/dev/null || true; rm -rf "${WORK:?}"; }
 trap cleanup EXIT
+cd "${WORK}" # 아래 파일 이름은 모두 이 폴더 기준이다
 
-abort_backup() {
-  echo "[ERROR][BACKUP_ABORT] $1" >&2
-  exit 1
-}
-
-echo "=== [1/4] S3 백업 버킷 보안 및 접근 검증 (${BACKUP_BUCKET}) ==="
-aws s3api head-bucket --bucket "${BACKUP_BUCKET}" --region "${REGION}" >/dev/null 2>&1 \
-  || abort_backup "S3 백업 버킷(${BACKUP_BUCKET})에 접근할 수 없습니다."
-
-PAB_JSON="$(aws s3api get-public-access-block --bucket "${BACKUP_BUCKET}" --region "${REGION}" --output json 2>/dev/null)" \
-  || abort_backup "S3 버킷 PublicAccessBlock 조회 실패"
-
-python3 -c '
+echo "=== [1/5] 백업 버킷 확인 (${BACKUP_BUCKET})"
+aws s3api head-bucket --bucket "${BACKUP_BUCKET}" --region "${REGION}" >/dev/null \
+  || fail "버킷에 닿지 않는다. 404면 terraform/backup-s3를 먼저 적용하고, 403이면 다른 계정의 버킷이다"
+aws s3api get-public-access-block --bucket "${BACKUP_BUCKET}" --region "${REGION}" --output json > pab.json \
+  || fail "공개 차단 설정을 읽지 못했다"
+"${PY}" -c '
 import json, sys
-cfg = json.loads(sys.argv[1]).get("PublicAccessBlockConfiguration", {})
-keys = ["BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets"]
-if not all(cfg.get(k) is True for k in keys):
-    sys.exit(1)
-' "${PAB_JSON}" || abort_backup "S3 버킷 퍼블릭 액세스 차단 4개 항목이 모두 true가 아닙니다."
+c = json.load(open("pab.json"))["PublicAccessBlockConfiguration"]
+sys.exit(not all(c.get(k) for k in ("BlockPublicAcls", "IgnorePublicAcls", "BlockPublicPolicy", "RestrictPublicBuckets")))
+' || fail "버킷의 공개 차단 네 항목이 모두 켜져 있지 않다"
 
-echo "=== [2/4] PostgreSQL 덤프 및 테이블 행 수 추출 ==="
-if [ "${BACKUP_INJECT_FAILURE:-}" = "pg_dump" ]; then
-  abort_backup "강제 주입된 PostgreSQL 덤프 실패(BACKUP_INJECT_FAILURE=pg_dump)"
-fi
-
-PG_DUMP_FILE="${WORK_DIR}/postgres.sql.gz"
-if [ -n "${PGHOST:-}" ]; then
-  pg_dump -h "${PGHOST}" -p "${PGPORT:-5432}" -U "${PG_USER}" -d "${PG_DB}" | gzip -c > "${PG_DUMP_FILE}" \
-    || abort_backup "pg_dump 실행 실패"
-  PG_COUNTS_RAW="$(psql -h "${PGHOST}" -p "${PGPORT:-5432}" -U "${PG_USER}" -d "${PG_DB}" -At -F ':' \
-    -c "SELECT status, count(*) FROM alert.alerts GROUP BY status ORDER BY status;" 2>/dev/null || echo "")"
+echo "=== [2/5] 유입이 멈추고 큐가 비었는지"
+kafka() { kubectl exec -n "${NS}" kafka-0 -c kafka -- "/opt/kafka/bin/$1" --bootstrap-server kafka:9092 "${@:2}"; }
+if [ "${SKIP_DRAIN:-0}" = "1" ]; then
+  echo "  SKIP_DRAIN=1 — 확인하지 않는다"
 else
-  kubectl exec -n "${NAMESPACE}" "${PG_POD}" -- pg_dump -U "${PG_USER}" -d "${PG_DB}" | gzip -c > "${PG_DUMP_FILE}" \
-    || abort_backup "kubectl exec pg_dump 실패"
-  PG_COUNTS_RAW="$(kubectl exec -n "${NAMESPACE}" "${PG_POD}" -- \
-    psql -U "${PG_USER}" -d "${PG_DB}" -At -F ':' \
-    -c "SELECT status, count(*) FROM alert.alerts GROUP BY status ORDER BY status;" 2>/dev/null || echo "")"
+  ok=0
+  for i in $(seq 1 "${DRAIN_TRIES}"); do
+    kafka kafka-get-offsets.sh > offsets.before || fail "Kafka 오프셋을 읽지 못했다"
+    kafka kafka-consumer-groups.sh --describe --all-groups > groups.txt || fail "소비자 그룹을 읽지 못했다"
+    # LAG이 숫자가 아니면(커밋한 적 없음) 로그 끝 오프셋을 지연으로 센다
+    LAG="$(awk '$2 ~ /^(logs|alerts)\./ && $3 ~ /^[0-9]+$/ { s += ($6 ~ /^[0-9]+$/) ? $6 : $5 } END { print s + 0 }' groups.txt)"
+    sleep "${DRAIN_SLEEP}"
+    kafka kafka-get-offsets.sh > offsets.after || fail "Kafka 오프셋을 읽지 못했다"
+    if [ "${LAG}" = "0" ] && cmp -s offsets.before offsets.after; then ok=1; break; fi
+    echo "  기다리는 중(${i}/${DRAIN_TRIES}): 지연 ${LAG}건, 새로 들어오는 로그 $(cmp -s offsets.before offsets.after && echo 없음 || echo 있음)"
+  done
+  [ "${ok}" = "1" ] || fail "로그가 계속 들어오거나 지연이 남아 있다. 관제 대상 EC2의 수집 에이전트와 Fluent Bit을 먼저 멈춘다"
+  echo "  유입 없음 · 지연 0"
 fi
 
-gzip -t "${PG_DUMP_FILE}" >/dev/null 2>&1 || abort_backup "postgres.sql.gz 무결성 검증 실패"
-
-echo "=== [3/4] Elasticsearch 색인 문서 추출 및 문서 수 집계 ==="
-if [ "${BACKUP_INJECT_FAILURE:-}" = "es_snapshot" ]; then
-  abort_backup "강제 주입된 Elasticsearch 스냅샷 실패(BACKUP_INJECT_FAILURE=es_snapshot)"
-fi
-
-ES_DUMP_FILE="${WORK_DIR}/es_snapshot.ndjson.gz"
-if [ -n "${ES_URL:-}" ]; then
-  ES_COUNT_JSON="$(curl -fsS "${ES_URL}/_cat/count?format=json")" || abort_backup "Elasticsearch _cat/count 조회 실패"
-  ES_FETCH_PREFIX=""
-  ES_BASE_URL="${ES_URL}"
+# 파드 안의 계정으로 묻는다. 값은 화면에 나오지 않는다.
+# shellcheck disable=SC2016
+QUEUED="$(kubectl exec -n "${NS}" nifi-0 -c nifi -- sh -c '
+  U="https://$(hostname):8443/nifi-api"
+  T="$(curl -sfk --data-urlencode "username=$SINGLE_USER_CREDENTIALS_USERNAME" --data-urlencode "password=$SINGLE_USER_CREDENTIALS_PASSWORD" "$U/access/token")" || exit 1
+  curl -sfk -H "Authorization: Bearer $T" "$U/flow/status"' | "${PY}" -c 'import json, sys; print(json.load(sys.stdin)["controllerStatus"]["flowFilesQueued"])')" \
+  || fail "NiFi 큐를 읽지 못했다"
+if [ "${QUEUED}" != "0" ]; then
+  [ "${ALLOW_NIFI_QUEUE:-0}" = "1" ] || fail "NiFi 큐에 ${QUEUED}묶음이 남아 있다. 확인한 뒤 버려도 되면 ALLOW_NIFI_QUEUE=1"
+  echo "  [주의] NiFi 큐에 남은 ${QUEUED}묶음은 백업에 들어가지 않는다"
 else
-  ES_COUNT_JSON="$(kubectl exec -n "${NAMESPACE}" "${ES_POD}" -- curl -fsS "http://localhost:9200/_cat/count?format=json")" \
-    || abort_backup "kubectl exec Elasticsearch _cat/count 실패"
-  ES_FETCH_PREFIX="kubectl exec -n ${NAMESPACE} ${ES_POD} --"
-  ES_BASE_URL="http://localhost:9200"
+  echo "  NiFi 큐 0"
 fi
 
-# 10,000건 이상 전체 문서 scroll 추출 (NDJSON gzip)
-python3 - <<'PY_SCROLL' "${ES_BASE_URL}" "${ES_DUMP_FILE}" "${ES_FETCH_PREFIX}" || abort_backup "Elasticsearch scroll 문서 추출 실패"
-import gzip, json, shlex, subprocess, sys
+echo "=== [3/5] PostgreSQL (ADR-139: 데이터만)"
+kubectl exec -n "${NS}" postgres-0 -c postgres -- pg_dump -Fc --data-only -U "${PG_USER}" -d "${PG_DB}" > zerolog.dump \
+  || fail "pg_dump 실패"
+# 건수는 덤프에서 센다. DB에 따로 물으면 그 사이에 바뀐 값과 어긋난다. 덤프가 읽히는지도 여기서 드러난다.
+kubectl exec -i -n "${NS}" postgres-0 -c postgres -- pg_restore --data-only -f - < zerolog.dump > zerolog.sql \
+  || fail "만든 덤프를 읽지 못한다"
+"${PY}" - < "${HERE}/pg_counts.py" zerolog.sql > pg.json || fail "덤프에서 건수를 세지 못했다"
+rm -f zerolog.sql
 
-base_url, out_path, exec_prefix = sys.argv[1:4]
-prefix_cmd = shlex.split(exec_prefix) if exec_prefix else []
+echo "=== [4/5] Elasticsearch"
+kubectl port-forward -n "${NS}" pod/elasticsearch-0 "${ES_LOCAL_PORT}:9200" > forward.log 2>&1 &
+PF=$!
+"${PY}" - "http://127.0.0.1:${ES_LOCAL_PORT}" events.ndjson.gz < "${HERE}/es_dump.py" > es.json \
+  || fail "Elasticsearch 문서를 다 받지 못했다"
 
-def es_call(method, path, body=None):
-    cmd = prefix_cmd + ["curl", "-fsS", "-X", method, f"{base_url}{path}", "-H", "Content-Type: application/json"]
-    if body is not None:
-        cmd += ["-d", json.dumps(body)]
-    return json.loads(subprocess.check_output(cmd, text=True))
-
-resp = es_call("POST", "/_search?scroll=2m&size=1000", {"query": {"match_all": {}}})
-scroll_id = resp.get("_scroll_id")
-try:
-    with gzip.open(out_path, "wt", encoding="utf-8") as gz:
-        while True:
-            hits = resp.get("hits", {}).get("hits", [])
-            if not hits:
-                break
-            for h in hits:
-                gz.write(json.dumps(h, ensure_ascii=False) + "
-")
-            resp = es_call("POST", "/_search/scroll", {"scroll": "2m", "scroll_id": scroll_id})
-            scroll_id = resp.get("_scroll_id", scroll_id)
-finally:
-    if scroll_id:
-        try:
-            es_call("DELETE", "/_search/scroll", {"scroll_id": [scroll_id]})
-        except Exception:
-            pass
-PY_SCROLL
-
-gzip -t "${ES_DUMP_FILE}" >/dev/null 2>&1 || abort_backup "es_snapshot.ndjson.gz 무결성 검증 실패"
-
-MANIFEST_FILE="${WORK_DIR}/backup_manifest.json"
-python3 - << 'PY' "${TS}" "${BACKUP_BUCKET}" "${SNAP_PREFIX}" "${PG_DUMP_FILE}" "${ES_DUMP_FILE}" "${ES_COUNT_JSON}" "${PG_COUNTS_RAW}" "${MANIFEST_FILE}"
-import hashlib, json, os, sys
-
-ts, bucket, prefix, pg_path, es_path, es_json_str, pg_raw, out_path = sys.argv[1:]
-
-def sha256_of(path):
-    h = hashlib.sha256()
-    with open(path, "rb") as f:
-        for chunk in iter(lambda: f.read(65536), b""):
-            h.update(chunk)
-    return h.hexdigest()
-
-es_arr = json.loads(es_json_str)
-es_doc_count = int(es_arr[0]["count"]) if es_arr else 0
-
-alerts_by_status = {}
-for line in pg_raw.strip().splitlines():
-    if ":" in line:
-        st, cnt = line.split(":", 1)
-        alerts_by_status[st.strip()] = int(cnt.strip())
-
-manifest = {
-    "backup_id": ts,
-    "bucket": bucket,
-    "prefix": prefix,
-    "redis_backed_up": False,
-    "counts": {
-        "es_doc_count": es_doc_count,
-        "pg_alert_count": sum(alerts_by_status.values()),
-        "pg_alerts_by_status": alerts_by_status,
-    },
-    "artifacts": {
-        "postgres": {
-            "key": f"{prefix}/postgres.sql.gz",
-            "bytes": os.path.getsize(pg_path),
-            "sha256": sha256_of(pg_path),
-        },
-        "elasticsearch": {
-            "key": f"{prefix}/es_snapshot.ndjson.gz",
-            "bytes": os.path.getsize(es_path),
-            "sha256": sha256_of(es_path),
-        },
-    },
-}
-
-with open(out_path, "w", encoding="utf-8") as f:
-    json.dump(manifest, f, indent=2, ensure_ascii=False)
-PY
-
-echo "=== [4/4] S3 암호화 업로드 및 원격 객체 크기 검증 ==="
-if [ "${BACKUP_INJECT_FAILURE:-}" = "s3_upload" ]; then
-  abort_backup "강제 주입된 S3 업로드 실패(BACKUP_INJECT_FAILURE=s3_upload)"
-fi
-
-for fname in postgres.sql.gz es_snapshot.ndjson.gz backup_manifest.json; do
-  SRC="${WORK_DIR}/${fname}"
-  DST_KEY="${SNAP_PREFIX}/${fname}"
-  aws s3 cp "${SRC}" "s3://${BACKUP_BUCKET}/${DST_KEY}" --sse AES256 --region "${REGION}" >/dev/null \
-    || abort_backup "S3 업로드 실패: ${DST_KEY}"
-
-  LOCAL_SIZE="$(wc -c < "${SRC}" | tr -d ' ')"
-  REMOTE_SIZE="$(aws s3api head-object --bucket "${BACKUP_BUCKET}" --key "${DST_KEY}" --region "${REGION}" \
-    --query 'ContentLength' --output text 2>/dev/null || echo "-1")"
-  [ "${LOCAL_SIZE}" = "${REMOTE_SIZE}" ] \
-    || abort_backup "S3 업로드 크기 불일치(${DST_KEY}): local=${LOCAL_SIZE}, remote=${REMOTE_SIZE}"
+echo "=== [5/5] S3에 올리고 대조"
+"${PY}" - "${TS}" "${BACKUP_BUCKET}" "${PREFIX}" < "${HERE}/make_manifest.py" > backup_manifest.json || fail "기록 파일을 만들지 못했다"
+for f in zerolog.dump events.ndjson.gz backup_manifest.json; do
+  aws s3 cp "${f}" "s3://${BACKUP_BUCKET}/${PREFIX}/${f}" --sse AES256 --region "${REGION}" --only-show-errors || fail "업로드 실패: ${f}"
+  REMOTE="$(aws s3api head-object --bucket "${BACKUP_BUCKET}" --key "${PREFIX}/${f}" --region "${REGION}" --query ContentLength --output text)" \
+    || fail "올린 파일을 확인하지 못했다: ${f}"
+  [ "${REMOTE//[[:space:]]/}" = "$(wc -c < "${f}" | tr -d '[:space:]')" ] || fail "올린 크기가 다르다: ${f}"
 done
+aws s3 cp backup_manifest.json "s3://${BACKUP_BUCKET}/snapshots/latest.json" --sse AES256 --region "${REGION}" --only-show-errors \
+  || fail "latest.json을 바꾸지 못했다"
 
-aws s3 cp "${MANIFEST_FILE}" "s3://${BACKUP_BUCKET}/snapshots/latest.json" --sse AES256 --region "${REGION}" >/dev/null \
-  || abort_backup "latest.json 갱신 실패"
-
-echo "[OK] S3 백업 및 무결성 검증 완료: s3://${BACKUP_BUCKET}/${SNAP_PREFIX}/"
+"${PY}" -c '
+import json
+c = json.load(open("backup_manifest.json", encoding="utf-8"))["counts"]
+print("  이벤트 %d건 · 알림 %d건 %s" % (c["es_doc_count"], c["pg_alert_count"], c["pg_alerts_by_status"]))'
+echo "[OK] 백업 완료: s3://${BACKUP_BUCKET}/${PREFIX}/"
