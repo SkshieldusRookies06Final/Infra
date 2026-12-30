@@ -133,7 +133,7 @@ MANIFEST_KEY=snapshots/<시각>/backup_manifest.json ALERT_WRITER_REPLICAS=0 bas
 | `up.sh` · `down.sh`의 옵션이나 순서 | 이 문서의 저녁 3 · 아침 1 |
 | DB 테이블에 칸이 늘었다 | 없다. 덤프가 칸 이름으로 들어간다. 칸을 지우거나 이름을 바꾼 날은 복원이 멈추므로 맞춘 뒤 다시 돌린다 |
 
-바꾼 뒤에는 AWS에 쓰기 전에 가짜 환경 시험을 돌린다.
+바꾼 뒤에는 AWS에 쓰기 전에 가짜 환경 시험을 돌린다. 결과는 [시험과 확인 기록](TEST-REPORT.md)에 적는다.
 ```bash
 DOWN_SH="$INFRA_03/k8s/scripts/down.sh" bash scripts/backup/test_ops_backup_failure_keeps_environment.sh
 bash scripts/restore/test_ops_restore_gate.sh
