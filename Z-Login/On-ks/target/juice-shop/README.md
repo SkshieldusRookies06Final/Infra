@@ -13,6 +13,9 @@ VPC · 서브넷 · EC2 · IMDS 설정은 G-03이 만든다. 이 모듈은 그 �
 bash Z-Login/On-ks/terraform/target-waf/test_ops_target_waf.sh
 # 컨테이너 격리 — 관제 대상 EC2 안에서(Session Manager로 접속)
 sudo bash check_isolation.sh
+# 설정이 명세대로인지 — 어디서나. INFRA_03을 주면 G-03의 사본과 같은지도 본다
+python3 Z-Login/On-ks/terraform/target-waf/test_waf_alb_static.py
+python3 Z-Login/On-ks/scripts/target/test_juiceshop_static.py
 # 확인 스크립트가 잘못을 잡아내는지 — 어디서나. AWS에 닿지 않는다
 bash Z-Login/On-ks/terraform/target-waf/test_target_waf_offline.sh
 bash Z-Login/On-ks/scripts/target/test_check_isolation_offline.sh
