@@ -123,6 +123,13 @@ aws s3 ls "s3://$BACKUP_BUCKET/snapshots/"
 MANIFEST_KEY=snapshots/<시각>/backup_manifest.json ALERT_WRITER_REPLICAS=0 bash scripts/restore/04_restore_from_zero.sh
 ```
 
+## 복원 예행 — PC에서
+쉬는 날이나 큰 변경 뒤에, 실제 백업이 복원되는지 PC의 Docker로 본다. 복원 스크립트를 그대로 돌리고 AWS에서는 백업을 읽기만 한다.
+```bash
+INFRA_03="$INFRA_03" MANIFEST_KEY=snapshots/<시각>/backup_manifest.json bash scripts/verify/rehearse_restore_local.sh
+```
+`[OK] 복원 예행 통과`가 나오면 된다. EKS의 기동 순서와 화면 · 작업 시작은 여기서 볼 수 없다.
+
 ## G-03이 바뀌면 고칠 곳
 
 | 바뀐 것 | 고칠 곳 |
