@@ -75,26 +75,26 @@ export MOCK_DB_STATE="${DB_STATE}"
 echo "--- [Test 1] 복원 직후 미종결(NEW 1 · ACK 1) 및 종결(CLOSED 2) 상태 보존 검증 ---"
 ALB_DNS="soc.example.internal" ANALYST_JWT="dummy-jwt" \
   EXPECTED_NEW=1 EXPECTED_ACK=1 EXPECTED_CLOSED=2 \
-  "${INFRA_ROOT}/scripts/verify/verify_open_alerts_continuity.sh"
+  bash "${INFRA_ROOT}/scripts/verify/verify_open_alerts_continuity.sh"
 
 echo "--- [Test 2] 재수집 중복 detection_id 유입 시 중복 생성 차단 검증 ---"
 kubectl exec -n zerolog postgres-0 -- psql -c "INSERT_EVENT:det-prev-new-01|R-001|10.0.1.10"
 ALB_DNS="soc.example.internal" ANALYST_JWT="dummy-jwt" \
   EXPECTED_NEW=1 EXPECTED_ACK=1 EXPECTED_CLOSED=2 \
-  "${INFRA_ROOT}/scripts/verify/verify_open_alerts_continuity.sh"
+  bash "${INFRA_ROOT}/scripts/verify/verify_open_alerts_continuity.sh"
 echo "[PASS] 동일 detection_id 재유입 시 중복 생성 0건 확인"
 
 echo "--- [Test 3] 동일 규칙·대상 신규 이벤트 1건 유입 시 새 NEW 알림 1건 추가 및 기존 상태 유지 ---"
 kubectl exec -n zerolog postgres-0 -- psql -c "INSERT_EVENT:det-today-new-01|R-001|10.0.1.10"
 ALB_DNS="soc.example.internal" ANALYST_JWT="dummy-jwt" \
   EXPECTED_NEW=2 EXPECTED_ACK=1 EXPECTED_CLOSED=2 \
-  "${INFRA_ROOT}/scripts/verify/verify_open_alerts_continuity.sh"
+  bash "${INFRA_ROOT}/scripts/verify/verify_open_alerts_continuity.sh"
 
 echo "--- [Test 4] 전날 미종결 알림(NEW -> ACK -> CLOSED) 후속 처리 전이 검증 ---"
 kubectl exec -n zerolog postgres-0 -- psql -c "TRANSITION:det-prev-new-01|ACK"
 kubectl exec -n zerolog postgres-0 -- psql -c "TRANSITION:det-prev-new-01|CLOSED"
 ALB_DNS="soc.example.internal" ANALYST_JWT="dummy-jwt" \
   EXPECTED_NEW=1 EXPECTED_ACK=1 EXPECTED_CLOSED=3 \
-  "${INFRA_ROOT}/scripts/verify/verify_open_alerts_continuity.sh"
+  bash "${INFRA_ROOT}/scripts/verify/verify_open_alerts_continuity.sh"
 
 echo "[ALL PASS] G10-T-003 test_ops_open_alerts_continue_after_restore 통과"

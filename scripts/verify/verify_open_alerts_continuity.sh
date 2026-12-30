@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-NAMESPACE="${ZEROLOG_NAMESPACE:-zerolog}"
+NAMESPACE="${DATA_NS:-zerolog-data}"
 PG_POD="${PG_POD:-postgres-0}"
 PG_USER="${PG_USER:-zerolog}"
 PG_DB="${PG_DB:-zerolog}"
