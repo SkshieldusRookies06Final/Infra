@@ -1,0 +1,7 @@
+# 팀 공용 IP 및 관제 대상 EC2 공인 IP(/32) 예시
+# 실제 사용 시 terraform.tfvars로 복사한 뒤 본인 환경 IP로 교체하세요.
+# 주의: 실제 IP가 담긴 terraform.tfvars는 커밋하지 마세요.
+allowed_alb_cidrs = [
+  "203.0.113.10/32",   # 예시: 팀 공용 IP 1
+  "198.51.100.20/32",  # 예시: 관제 대상 EC2 공인 IP
+]
